@@ -1,0 +1,10 @@
+__pycache__/
+*.py
+README.md
+wrangler.jsonc
+.cfignore
+.git/
+.gitignore
+.DS_Store
+.wrangler/
+node_modules/
