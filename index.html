@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KABUKICHO '97 — 新宿2D GTA</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231c2433'/><text x='16' y='22' font-size='18' text-anchor='middle' fill='%23f5df9a' font-family='sans-serif' font-weight='bold'>97</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="game-wrapper">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- CRT Scanline overlay -->
+    <div id="crt-overlay" class="crt-enabled"></div>
+
+    <!-- Top-left: Minimap & Zone -->
+    <div id="hud-top-left">
+      <div id="minimap-frame">
+        <canvas id="minimap-canvas" width="180" height="180"></canvas>
+        <div id="minimap-label">RADAR</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <div id="zone-banner">歌舞伎町一番街</div>
+        <div id="clock-badge" style="background:rgba(22,29,42,0.72);backdrop-filter:blur(6px);color:#f7ebd0;border:1px solid rgba(242,224,174,0.45);border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;letter-spacing:1px;">☀ 10:30</div>
+        <div id="weather-badge" title="クリックまたはNキーで 晴れ⇔雨 を切替" style="pointer-events:auto;cursor:pointer;background:rgba(22,29,42,0.72);backdrop-filter:blur(6px);color:#d6f2ff;border:1px solid rgba(180,224,255,0.45);border-radius:8px;padding:4px 9px;font-size:11px;font-weight:700;letter-spacing:1px;">☀ 晴れ</div>
+      </div>
+    </div>
+
+    <!-- Top-right: Money, Wanted Stars, Health/Armor, Weapon -->
+    <div id="hud-top-right">
+      <div id="cash-display">$000000</div>
+      <div id="wanted-stars" aria-label="Wanted Level">
+        <span class="star" data-star="1">★</span>
+        <span class="star" data-star="2">★</span>
+        <span class="star" data-star="3">★</span>
+        <span class="star" data-star="4">★</span>
+        <span class="star" data-star="5">★</span>
+      </div>
+      <div class="stat-bars">
+        <div class="bar-row">
+          <span class="bar-icon hp-icon">♥</span>
+          <div class="bar-track"><div id="hp-fill" class="bar-fill hp-fill"></div></div>
+        </div>
+        <div class="bar-row">
+          <span class="bar-icon armor-icon">⛨</span>
+          <div class="bar-track"><div id="armor-fill" class="bar-fill armor-fill"></div></div>
+        </div>
+      </div>
+      <div id="weapon-box">
+        <div id="weapon-name">PISTOL</div>
+        <div id="weapon-ammo">∞</div>
+      </div>
+    </div>
+
+    <!-- Top-center: Mission status / Announcements -->
+    <div id="hud-top-center">
+      <div id="mission-panel" class="hidden">
+        <div id="mission-title">MISSION</div>
+        <div id="mission-desc">Go to the marked zone</div>
+        <div id="mission-timer" class="hidden">00:45</div>
+      </div>
+      <div id="big-banner" class="hidden"></div>
+    </div>
+
+    <!-- Bottom-left: Vehicle speedo & status -->
+    <div id="hud-bottom-left">
+      <div id="vehicle-hud" class="hidden">
+        <div id="vehicle-name">STINGER GT</div>
+        <div class="speed-row">
+          <span id="vehicle-speed">0</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+        <div class="bar-track car-hp-track">
+          <div id="car-hp-fill" class="bar-fill car-hp-fill"></div>
+        </div>
+        <div id="nitro-badge" class="hidden" style="margin-top:5px;font-size:10px;font-weight:800;color:#66e0ff;letter-spacing:1px;">🔥 NITRO READY [Shift]</div>
+      </div>
+      <div id="prompt-hint" class="hidden"></div>
+      <button id="radio-pill" title="Bキーでラジオ局切替" style="pointer-events:auto;width:fit-content;background:rgba(22,29,42,0.75);backdrop-filter:blur(6px);color:#f7ebd0;border:1px solid rgba(242,224,174,0.5);border-radius:10px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;">📻 RADIO OFF (B)</button>
+    </div>
+
+    <!-- Bottom-right: Controls legend & utility buttons -->
+    <div id="hud-bottom-right">
+      <div id="controls-panel">
+        <div class="ctrl-title">
+          <span>CONTROLS <button id="cycle-mode-btn" title="操作モード切替">⌨+🖱</button></span>
+          <button id="toggle-audio" title="Mute/Unmute">🔊</button>
+        </div>
+        <div id="ctrl-grid" class="ctrl-grid">
+          <span><kbd>WASD</kbd> 移動 / 運転</span>
+          <span><kbd>E</kbd>/<kbd>F</kbd> 車の乗り降り</span>
+          <span><kbd>左クリック</kbd> 射撃</span>
+          <span><kbd>Space</kbd> ドリフト / ブレーキ</span>
+          <span><kbd>1-5</kbd> 武器切替（5:RPG）</span>
+          <span><kbd>T</kbd> 時間スキップ</span>
+          <span><kbd>Q</kbd>/<kbd>C</kbd> カメラ回転</span>
+          <span><kbd>V</kbd> カメラ180°反転</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start / Title Screen -->
+    <div id="title-overlay">
+      <div class="title-card">
+        <div class="title-eyebrow">GREATER SHINJUKU 3/4 OPEN-WORLD SANDBOX</div>
+        <h1 class="title-logo">KABUKICHO <span>'97</span></h1>
+        <p class="title-sub">歌舞伎町から新大久保・新宿東口アルタ・大ガード・西新宿都庁街・新宿御苑まで。<br>店に入り、アジトを買い、バイクや車で雨とネオンの新宿を駆け抜けろ！</p>
+        <div class="title-features">
+          <span>🏙 大新宿5大エリア＆山手線</span>
+          <span>🏍 バイク・戦車・ヘリ・ニトロ</span>
+          <span>🏦 5種の店舗内装＆アジト購入</span>
+          <span>🌧 雨天ドリフト＆★5警察ヘリ</span>
+        </div>
+        <div class="mode-picker">
+          <div class="mode-picker-label">操作モードを選択</div>
+          <div class="mode-buttons">
+            <button type="button" class="mode-btn active" data-mode="kbm">⌨+🖱 KB＋マウス</button>
+            <button type="button" class="mode-btn" data-mode="kb">⌨ キーボードのみ</button>
+            <button type="button" class="mode-btn" data-mode="pad">🎮 コントローラー</button>
+          </div>
+          <div id="pad-status-note" class="pad-status-note hidden">コントローラーのボタンを押すと接続されます</div>
+        </div>
+        <button id="start-btn" class="arcade-btn">PLAY NOW</button>
+      </div>
+    </div>
+
+    <!-- Wasted / Busted Overlay -->
+    <div id="gameover-overlay" class="hidden">
+      <div class="gameover-card">
+        <h2 id="gameover-title">WASTED</h2>
+        <p id="gameover-sub">病院に搬送されました（治療費 -$200）</p>
+        <button id="respawn-btn" class="arcade-btn">RESPAWN (R)</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
