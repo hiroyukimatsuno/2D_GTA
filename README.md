@@ -15,3 +15,14 @@
 python3 server.py
 ```
 ブラウザで `http://localhost:8780/` を開いてプレイできます。
+
+## テスト
+```bash
+node tests/run.mjs
+```
+マップの接続性・店舗正面の視認性・経済バランス（カジノの控除率、銀行金庫の再補充）・セーブ・全7ミッション・実際の交通／警察AIの車道維持率を検証します。
+
+## デプロイ
+```bash
+npx wrangler deploy
+```

@@ -7,6 +7,7 @@ export class SaveManager {
     this.ownedSafehouse = false;
     this.unlockedNitro = false;
     this.savedGarageVehicle = null; // { typeKey, color }
+    this.bankRestockAt = 0; // epoch ms when the bank vault refills after a robbery
   }
 
   loadInto(world) {
@@ -15,7 +16,7 @@ export class SaveManager {
       if (!raw) return false;
       const data = JSON.parse(raw);
       const p = world.player;
-      if (typeof data.cash === 'number') p.cash = Math.max(200, data.cash);
+      if (typeof data.cash === 'number') p.cash = Math.max(0, data.cash);
       if (typeof data.maxHp === 'number') {
         p.maxHp = Math.min(200, Math.max(100, data.maxHp));
         p.hp = p.maxHp;
@@ -32,8 +33,12 @@ export class SaveManager {
       this.ownedSafehouse = !!data.ownedSafehouse;
       this.unlockedNitro = !!data.unlockedNitro;
       this.savedGarageVehicle = data.savedGarageVehicle || null;
+      this.bankRestockAt = typeof data.bankRestockAt === 'number' ? data.bankRestockAt : 0;
       if (typeof data.completedCount === 'number') {
         world.missions.completedCount = data.completedCount;
+      }
+      if (typeof data.nextMissionIndex === 'number') {
+        world.missions.nextMissionIndex = data.nextMissionIndex;
       }
       return true;
     } catch (_) {
@@ -65,6 +70,8 @@ export class SaveManager {
         unlockedNitro: this.unlockedNitro,
         savedGarageVehicle: this.savedGarageVehicle,
         completedCount: world.missions.completedCount,
+        nextMissionIndex: world.missions.nextMissionIndex,
+        bankRestockAt: this.bankRestockAt,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       return true;

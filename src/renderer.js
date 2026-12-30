@@ -207,7 +207,13 @@ export class Renderer {
     const sw = Math.min(WORLD_W - sx, Math.ceil(cullRad * 2));
     const sh = Math.min(WORLD_H - sy, Math.ceil(cullRad * 2));
     if (sw > 0 && sh > 0) {
-      ctx.drawImage(world.city.groundCanvas, sx, sy, sw, sh, sx, sy, sw, sh);
+      // Draw only the 1024px ground chunks that intersect the visible rect
+      for (const ch of world.city.groundChunks) {
+        const cw = ch.canvas.width;
+        const chh = ch.canvas.height;
+        if (ch.x + cw < sx || ch.x > sx + sw || ch.y + chh < sy || ch.y > sy + sh) continue;
+        ctx.drawImage(ch.canvas, ch.x, ch.y);
+      }
     }
 
     // Building ground shadows
@@ -476,7 +482,7 @@ export class Renderer {
     const centerCam = this.worldToCamGround(b.x + b.w / 2, b.y + b.h / 2);
     const shiftX = Math.max(-38, Math.min(38, centerCam.x * 0.00145 * H));
     // Natural 3D perspective: roof is slightly closer to camera -> ~5% wider than ground base!
-    const roofScale = 1 + H * 0.00072;
+    const roofScale = 1 + Math.min(H, 110) * 0.00072;
     const projectRoofCorner = (g) => ({
       x: centerCam.x + shiftX + (g.x - centerCam.x) * roofScale,
       y: centerCam.y - H + (g.y - centerCam.y) * roofScale,

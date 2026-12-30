@@ -81,7 +81,7 @@ function bakeWallCanvas(w, facadeH, pal, b, variant) {
 
   // Upper-story recessed windows
   const upperH = gfY - 8;
-  const numUpperFloors = Math.max(1, Math.min(3, Math.floor(upperH / 20)));
+  const numUpperFloors = Math.max(1, Math.min(12, Math.floor(upperH / 20)));
   const floorStep = upperH / numUpperFloors;
   const cols = Math.max(2, Math.floor((w - 22) / 26));
   const colStep = (w - 24) / cols;
@@ -245,7 +245,10 @@ function bakeWallCanvas(w, facadeH, pal, b, variant) {
 }
 
 export function bakeBuildingSprite(b) {
-  const facadeH = Math.round(38 + b.height * 26); // ~58px to 94px
+  // Wall height grows non-linearly so Nishi-Shinjuku towers read as skyscrapers:
+  // Golden Gai bar (0.65) ~47px, mid-rise (1.35) ~65px, Tocho (2.75) ~215px.
+  const tall = Math.max(0, b.height - 1.6);
+  const facadeH = Math.round(30 + b.height * 26 + Math.pow(tall, 1.6) * 90);
   const pal = b.palette;
 
   // --- A. Ground Cast Shadow Canvas ---

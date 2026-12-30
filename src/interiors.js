@@ -37,6 +37,11 @@ export class InteriorManager {
 
   enter(doorway, world) {
     if (world.player.vehicle) return false;
+    // Buildings are not a safe zone: you cannot duck inside while the police are after you.
+    if (world.wantedStars > 0) {
+      world.showBanner('🚨 手配中は入店できません！警察を振り切ってから', 1.8);
+      return false;
+    }
     this.savedStreetPos = { x: doorway.wx, y: doorway.wy + 20 };
     this.interactCooldown = 0;
     this.active = this.buildRoom(doorway.id, world);
@@ -136,7 +141,7 @@ export class InteriorManager {
         ],
         stations: [
           { id: 'ramen', x: 145, y: 152, cost: 40, color: '#ff8787', title: '特製豚骨ラーメン', sub: '$40 (HP全快 + 最大HP+15!)' },
-          { id: 'whisky', x: 295, y: 152, cost: 80, color: '#f7d560', title: '琥珀ウイスキー＆裏情報', sub: '$80 (手配度-1★ & 隠し資金情報)' },
+          { id: 'whisky', x: 295, y: 152, cost: 80, color: '#f7d560', title: '琥珀ウイスキー＆裏情報', sub: '$80 (小さな隠し金の場所を教わる)' },
         ],
       };
     }
@@ -189,14 +194,41 @@ export class InteriorManager {
           { x: 70, y: 66, w: 360, h: 36, col: '#703b8c', label: 'NEON SLOTS & VIP TABLE' },
         ],
         stations: [
-          { id: 'slot_100', x: 140, y: 155, cost: 100, color: '#f7d560', title: 'ネオンスロット ($100)', sub: '当たりで +$300 / 777で +$1,000!' },
-          { id: 'slot_500', x: 250, y: 155, cost: 500, color: '#e599f7', title: 'VIP ハイローラー ($500)', sub: '当たりで +$1,500 / 777で +$5,000!' },
-          { id: 'batting', x: 365, y: 155, cost: 50, color: '#74ccf2', title: 'ホームラン賭け ($50)', sub: '特大アーマー＆賞金チャレンジ!' },
+          { id: 'slot_100', x: 140, y: 155, cost: 100, color: '#f7d560', title: 'ネオンスロット ($100)', sub: '当たり $200 / 777で $800' },
+          { id: 'slot_500', x: 250, y: 155, cost: 500, color: '#e599f7', title: 'VIP ハイローラー ($500)', sub: '当たり $1,000 / 777で $4,000' },
+          { id: 'batting', x: 365, y: 155, cost: 50, color: '#74ccf2', title: 'ホームラン賭け ($50)', sub: '当たれば $100 ＋ アーマー全快' },
         ],
       };
     }
 
-    // id === 'bank': 新宿中央銀行 ロビー＆大金庫室！
+    // id === 'bank': 新宿中央銀行 ロビー＆大金庫室
+    // After a robbery the vault stays empty until it is restocked (real-time cooldown, persisted in the save).
+    const restockMs = (world.save.bankRestockAt || 0) - Date.now();
+    if (restockMs > 0) {
+      const mins = Math.ceil(restockMs / 60000);
+      return {
+        ...base,
+        w: 560,
+        h: 400,
+        px: 280,
+        py: 345,
+        exitX: 280,
+        exitY: 374,
+        title: '🏦 新宿中央銀行 本店ロビー（金庫は空）',
+        floorCol: '#eef2f6',
+        floorTileCol: '#dfe6ee',
+        wallCol: '#4c6582',
+        wallTrim: '#9bb5d1',
+        obstacles: [
+          { x: 50, y: 155, w: 155, h: 28, col: '#7b8fa6', label: '窓口カウンター' },
+          { x: 355, y: 155, w: 155, h: 28, col: '#7b8fa6', label: '窓口カウンター' },
+        ],
+        vaultOpen: true,
+        lootStacks: [],
+        stations: [],
+        slotMsg: `金庫は空っぽだ。現金の再補充まであと約${mins}分`,
+      };
+    }
     return {
       ...base,
       w: 560,
@@ -369,6 +401,10 @@ export class InteriorManager {
           st.taken = true;
           p.cash += st.value;
           r.lootedAmount += st.value;
+          // Vault restocks 8 real-time minutes after the first bar is taken
+          if (!world.save.bankRestockAt || world.save.bankRestockAt < Date.now()) {
+            world.save.bankRestockAt = Date.now() + 8 * 60 * 1000;
+          }
           sfx.pickup();
           world.showBanner(`💰 金庫から +$${st.value} 強奪！出口へ急げ！`, 1.8);
         }
@@ -462,11 +498,12 @@ export class InteriorManager {
     } else if (st.id === 'whisky') {
       p.cash -= st.cost;
       world.wantedHeat = Math.max(0, world.wantedHeat - 1.2);
-      const bonus = 150 + Math.floor(Math.random() * 200);
+      // A small tip-off, never worth more than the drink itself
+      const bonus = 25 + Math.floor(Math.random() * 40);
       const spot = world.city.getRandomSidewalkPos();
       world.spawnPickup(spot.x, spot.y, 'cash', bonus);
       sfx.pickup();
-      world.showBanner('🥃 マスターの裏情報入手＆手配度低下！', 1.8);
+      world.showBanner(`🥃 マスターの裏情報：どこかに $${bonus} の隠し金があるらしい`, 1.8);
     } else if (st.id === 'buy_safehouse') {
       p.cash -= st.cost;
       world.save.ownedSafehouse = true;
@@ -490,15 +527,16 @@ export class InteriorManager {
       world.showBanner('🔫 アジト武器庫から全弾薬・アーマー補給！', 1.8);
     } else if (st.id === 'slot_100' || st.id === 'slot_500') {
       p.cash -= st.cost;
+      // House edge: EV = 0.03*8 + 0.30*2 = 0.84x the stake
       const roll = Math.random();
-      if (roll < 0.08) {
-        const win = st.cost * 10;
+      if (roll < 0.03) {
+        const win = st.cost * 8;
         p.cash += win;
         sfx.missionComplete();
         r.slotMsg = `🎰 7-7-7 JACKPOT!! +$${win}!!`;
         world.showBanner(r.slotMsg, 2.2);
-      } else if (roll < 0.46) {
-        const win = st.cost * 3;
+      } else if (roll < 0.33) {
+        const win = st.cost * 2;
         p.cash += win;
         sfx.pickup();
         r.slotMsg = `🎰 BIG WIN! +$${win}!`;
@@ -510,11 +548,12 @@ export class InteriorManager {
       world.save.saveFrom(world);
     } else if (st.id === 'batting') {
       p.cash -= st.cost;
-      if (Math.random() < 0.55) {
-        p.cash += 160;
+      // EV = 0.35 * 100 = $35 back for $50 (armor refill is the real prize)
+      if (Math.random() < 0.35) {
+        p.cash += 100;
         p.armor = p.maxArmor;
         sfx.missionComplete();
-        world.showBanner('⚾ 特大ホームラン！賞金 +$160 ＆ アーマー全快！', 2.0);
+        world.showBanner('⚾ 特大ホームラン！賞金 $100 ＆ アーマー全快！', 2.0);
       } else {
         sfx.door();
         world.showBanner('⚾ 空振り！タイミングを合わせて再挑戦！', 1.4);

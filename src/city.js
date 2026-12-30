@@ -53,7 +53,8 @@ export class City {
     this.raceCheckpoints = [];
     this.hospitalPos = { x: 36.5 * TILE_SIZE, y: 33.5 * TILE_SIZE };
     this.policeStationPos = { x: 43.0 * TILE_SIZE, y: 48.3 * TILE_SIZE };
-    this.groundCanvas = null;
+    this.groundChunks = [];
+    this.groundChunkSize = 1024;
 
     this.generate();
     this.bakeGroundCanvas();
@@ -327,15 +328,36 @@ export class City {
     return false;
   }
 
+  // The ground is baked into 1024px chunks instead of one 5120px canvas:
+  // a single canvas that large exceeds the iOS Safari size limit and renders blank.
   bakeGroundCanvas() {
-    this.groundCanvas = document.createElement('canvas');
-    this.groundCanvas.width = WORLD_W;
-    this.groundCanvas.height = WORLD_H;
-    const ctx = this.groundCanvas.getContext('2d');
-    const rand = mulberry32(9780);
+    const CH = 1024;
+    this.groundChunkSize = CH;
+    this.groundChunks = [];
+    for (let y0 = 0; y0 < WORLD_H; y0 += CH) {
+      for (let x0 = 0; x0 < WORLD_W; x0 += CH) {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.min(CH, WORLD_W - x0);
+        canvas.height = Math.min(CH, WORLD_H - y0);
+        const ctx = canvas.getContext('2d');
+        ctx.translate(-x0, -y0);
+        const c0 = Math.max(0, Math.floor(x0 / TILE_SIZE) - 1);
+        const r0 = Math.max(0, Math.floor(y0 / TILE_SIZE) - 1);
+        const c1 = Math.min(this.cols - 1, Math.ceil((x0 + CH) / TILE_SIZE));
+        const r1 = Math.min(this.rows - 1, Math.ceil((y0 + CH) / TILE_SIZE));
+        this.paintGround(ctx, c0, r0, c1, r1);
+        this.groundChunks.push({ x: x0, y: y0, canvas });
+      }
+    }
+  }
 
-    for (let r = 0; r < this.rows; r++) {
-      for (let c = 0; c < this.cols; c++) {
+  // Paints tiles c0..c1 / r0..r1 (inclusive). Randomness is seeded per tile so chunk seams match.
+  paintGround(ctx, c0, r0, c1, r1) {
+    let rand = Math.random;
+
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        rand = mulberry32(9780 + r * 1009 + c * 7919);
         const t = this.grid[r][c];
         const x = c * TILE_SIZE;
         const y = r * TILE_SIZE;
@@ -404,8 +426,8 @@ export class City {
     }
 
     // Crisp stone curbs along all streets
-    for (let r = 1; r < this.rows - 1; r++) {
-      for (let c = 1; c < this.cols - 1; c++) {
+    for (let r = Math.max(1, r0); r <= Math.min(this.rows - 2, r1); r++) {
+      for (let c = Math.max(1, c0); c <= Math.min(this.cols - 2, c1); c++) {
         if (this.grid[r][c] !== TILE.ROAD) {
           const x = c * TILE_SIZE;
           const y = r * TILE_SIZE;
@@ -439,8 +461,8 @@ export class City {
 
     // Center dashed lines on straight 2-lane road segments
     ctx.fillStyle = 'rgba(247, 214, 120, 0.75)';
-    for (let r = 2; r < this.rows - 2; r++) {
-      for (let c = 2; c < this.cols - 2; c++) {
+    for (let r = Math.max(2, r0); r <= Math.min(this.rows - 3, r1); r++) {
+      for (let c = Math.max(2, c0); c <= Math.min(this.cols - 3, c1); c++) {
         if (this.grid[r][c] !== TILE.ROAD) continue;
         const isVertPair =
           this.grid[r][c + 1] === TILE.ROAD &&
@@ -476,16 +498,21 @@ export class City {
       }
     }
 
-    // Crisp zebra crosswalks around all major Traffic Light intersections
+    // Zebra crosswalks at signalised intersections, only on arms where a road actually continues
     ctx.fillStyle = 'rgba(250, 245, 232, 0.72)';
+    const isRoadTile = (cc, rr) => this.grid[rr]?.[cc] === TILE.ROAD;
     for (const tl of this.trafficLights) {
       const ix = (tl.col - 0.5) * TILE_SIZE;
       const iy = (tl.row - 0.5) * TILE_SIZE;
+      const armN = isRoadTile(tl.col, tl.row - 2);
+      const armS = isRoadTile(tl.col, tl.row + 2);
+      const armW = isRoadTile(tl.col - 2, tl.row);
+      const armE = isRoadTile(tl.col + 2, tl.row);
       for (let s = 8; s < TILE_SIZE * 2 - 8; s += 16) {
-        ctx.fillRect(ix + s, iy - 18, 8, 12);
-        ctx.fillRect(ix + s, iy + TILE_SIZE * 2 + 6, 8, 12);
-        ctx.fillRect(ix - 18, iy + s, 12, 8);
-        ctx.fillRect(ix + TILE_SIZE * 2 + 6, iy + s, 12, 8);
+        if (armN) ctx.fillRect(ix + s, iy - 18, 8, 12);
+        if (armS) ctx.fillRect(ix + s, iy + TILE_SIZE * 2 + 6, 8, 12);
+        if (armW) ctx.fillRect(ix - 18, iy + s, 12, 8);
+        if (armE) ctx.fillRect(ix + TILE_SIZE * 2 + 6, iy + s, 12, 8);
       }
     }
 
@@ -595,6 +622,41 @@ export class City {
       }
     }
     return best;
+  }
+
+  // Nearest road tile at least `minD` px away, with a lane-correct heading
+  findRoadSpawnNear(x, y, minD = 80) {
+    const T = TILE_SIZE;
+    const c0 = Math.floor(x / T);
+    const r0 = Math.floor(y / T);
+    let best = null;
+    let bestD = Infinity;
+    for (let dr = -8; dr <= 8; dr++) {
+      for (let dc = -8; dc <= 8; dc++) {
+        const c = c0 + dc;
+        const r = r0 + dr;
+        if (this.grid[r]?.[c] !== TILE.ROAD) continue;
+        const cx = (c + 0.5) * T;
+        const cy = (r + 0.5) * T;
+        const d = Math.hypot(cx - x, cy - y);
+        if (d > minD && d < bestD) {
+          bestD = d;
+          best = { x: cx, y: cy, c, r };
+        }
+      }
+    }
+    if (!best) return this.getRandomRoadSpawn();
+    const g = this.grid;
+    const { c, r } = best;
+    let angle = 0;
+    if (g[r]?.[c + 1] === TILE.ROAD || g[r]?.[c - 1] === TILE.ROAD) {
+      // E-W road (two rows): left-hand traffic -> upper row heads East, lower row heads West
+      angle = g[r + 1]?.[c] === TILE.ROAD ? 0 : Math.PI;
+    }
+    if (g[r - 1]?.[c] === TILE.ROAD && g[r + 1]?.[c] === TILE.ROAD) {
+      angle = g[r]?.[c + 1] === TILE.ROAD ? -Math.PI / 2 : Math.PI / 2;
+    }
+    return { x: best.x, y: best.y, angle };
   }
 
   getRandomRoadSpawn() {
