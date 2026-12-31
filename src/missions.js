@@ -53,6 +53,9 @@ export class MissionManager {
       timer: 120,
       reward: 2800,
     };
+    if (world.dialogue) {
+      world.dialogue.say('fixer', '新宿中央銀行の大金庫だ。店内[E]で金庫をぶち抜くか、車で突っ込んでゴールデン街へ逃げろ！', 4.0);
+    }
     world.showBanner('SHINJUKU BANK HEIST', 2.2);
   }
 
@@ -96,6 +99,9 @@ export class MissionManager {
       timer: 120,
       reward: 2400,
     };
+    if (world.dialogue) {
+      world.dialogue.say('fixer', '大新宿サーキットの始まりだ！ライバル3台をぶっちぎって大ガードと都庁を駆け抜けろ！', 4.0);
+    }
     world.showBanner('GREATER SHINJUKU GRAND RACE!', 2.2);
   }
 
@@ -129,6 +135,9 @@ export class MissionManager {
       timer: 75,
       reward: 1100,
     };
+    if (world.dialogue) {
+      world.dialogue.say('bar', `急ぎの届け物だ。「${district}」までバイクで飛ばしてくれ。`, 3.5);
+    }
     world.showBanner('SHINJUKU EXPRESS COURIER', 2.2);
   }
 
@@ -249,6 +258,9 @@ export class MissionManager {
       timer: 45,
       reward: 3200,
     };
+    if (world.dialogue) {
+      world.dialogue.say('police', '緊急配備！機動隊装甲車を展開、45秒間包囲網を絶対に突破させるな！', 3.8);
+    }
     world.showBanner('SURVIVE ★4 SWAT FOR 45s!', 2.4);
   }
 

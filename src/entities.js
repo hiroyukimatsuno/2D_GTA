@@ -97,6 +97,8 @@ export class Vehicle {
     this.emergencyTarget = null;
     this.emergencyTimer = 0;
     this.sprayTimer = 0;
+    this.armorLv = 0;
+    this.engineLv = 0;
     this.sirenOn = false;
     this.sirenPhase = Math.random() * Math.PI * 2;
     this.braking = false;
@@ -178,8 +180,9 @@ export class Vehicle {
 
     const useNitro = nitro && throttle > 0 && !this.isTank;
     if (useNitro) this.nitroActive = true;
-    const effAccel = useNitro ? this.accel * 1.85 : this.accel;
-    const effMaxSpeed = useNitro ? this.maxSpeed * 1.28 : this.maxSpeed;
+    const nLv = world && world.save ? Math.max(1, world.save.nitroLevel || 1) : 1;
+    const effAccel = useNitro ? this.accel * (1.7 + nLv * 0.18) : this.accel;
+    const effMaxSpeed = useNitro ? this.maxSpeed * (1.2 + nLv * 0.08) : this.maxSpeed;
 
     this.braking = false;
     if (throttle > 0) {

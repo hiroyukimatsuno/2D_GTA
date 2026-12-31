@@ -11,6 +11,9 @@ import { TurfManager } from './turf.js';
 import { AmbienceEngine } from './ambience.js';
 import { WorldMapOverlay } from './worldmap.js';
 import { TouchController } from './hud.js';
+import { DialogueManager } from './dialogue.js';
+import { StatsManager } from './stats.js';
+import { GarageUI, applyVehicleUpgrades } from './garage_ui.js';
 import { sfx } from './audio.js';
 import { radio } from './radio.js';
 
@@ -24,7 +27,13 @@ class GameWorld {
     this.interiors = new InteriorManager();
     this.ambience = new AmbienceEngine();
     this.touch = new TouchController();
+    this.dialogue = new DialogueManager();
+    this.stats = new StatsManager();
+    this.garageUI = new GarageUI(this);
     this.waypoint = null;
+    this.ridingTrain = false;
+    this.roadblocks = [];
+    this.weaponWheelOpen = false;
     this.canvas = document.getElementById('game-canvas');
     this.minimapCanvas = document.getElementById('minimap-canvas');
     this.renderer = new Renderer(this.canvas, this.minimapCanvas);
@@ -105,6 +114,10 @@ class GameWorld {
       gameoverSub: document.getElementById('gameover-sub'),
       audioBtn: document.getElementById('toggle-audio'),
       touchBtn: document.getElementById('toggle-touch-btn'),
+      statsBtn: document.getElementById('toggle-stats-btn'),
+      wheelBtn: document.getElementById('toggle-wheel-btn'),
+      weaponWheelOverlay: document.getElementById('weapon-wheel-overlay'),
+      wheelSlots: Array.from(document.querySelectorAll('.wheel-slot')),
       minimapFrame: document.getElementById('minimap-frame'),
       cycleModeBtn: document.getElementById('cycle-mode-btn'),
       radioBtn: document.getElementById('radio-pill'),
@@ -136,6 +149,30 @@ class GameWorld {
 
       if (code === 'Tab') {
         this.worldMap.toggle();
+        return;
+      }
+      if (code === 'KeyP') {
+        this.stats.toggle(this);
+        return;
+      }
+      if (code === 'KeyR' && !this.player.dead && !this.player.busted && !this.worldMap.open && !this.garageUI.open && !this.stats.open) {
+        this.toggleWeaponWheel();
+        return;
+      }
+      if (this.garageUI.open) {
+        if (code === 'Escape') this.garageUI.close();
+        return;
+      }
+      if (this.stats.open) {
+        if (code === 'Escape') this.stats.setOpen(false);
+        return;
+      }
+      if (this.weaponWheelOpen) {
+        if (code === 'Escape') this.toggleWeaponWheel(false);
+        else if (code >= 'Digit1' && code <= 'Digit5') {
+          this.player.weaponIndex = Number(code.slice(5)) - 1;
+          this.toggleWeaponWheel(false);
+        }
         return;
       }
       if (this.worldMap.open) {
@@ -194,8 +231,12 @@ class GameWorld {
           this.missions.startNextMission(this);
         }
       } else if (code === 'KeyG') {
-        const z = this.turf.canStartAt(this.player.x, this.player.y, this);
-        if (z) this.turf.startTurfWar(z, this);
+        if (this.turf.canChallengeSecretBoss(this)) {
+          this.turf.startSecretBoss(this);
+        } else {
+          const z = this.turf.canStartAt(this.player.x, this.player.y, this);
+          if (z) this.turf.startTurfWar(z, this);
+        }
       } else if (code === 'KeyB') {
         this.cycleRadio();
       }
@@ -287,6 +328,25 @@ class GameWorld {
         if (this.started) this.showBanner(on ? '📱 タッチ操作UI ON' : '📱 タッチ操作UI OFF', 1.3);
       });
     }
+    if (this.hud.statsBtn) {
+      this.hud.statsBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (this.started) this.stats.toggle(this);
+      });
+    }
+    if (this.hud.wheelBtn) {
+      this.hud.wheelBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (this.started) this.toggleWeaponWheel();
+      });
+    }
+    this.hud.wheelSlots.forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        this.player.weaponIndex = Number(btn.dataset.w);
+        this.toggleWeaponWheel(false);
+      });
+    });
 
     // Control mode selector buttons (blur after click so Space/Enter never re-triggers them!)
     this.hud.modeBtns.forEach((btn) => {
@@ -397,6 +457,16 @@ class GameWorld {
     );
   }
 
+  toggleWeaponWheel(forceState = null) {
+    this.weaponWheelOpen = forceState === null ? !this.weaponWheelOpen : !!forceState;
+    if (this.hud.weaponWheelOverlay) {
+      this.hud.weaponWheelOverlay.classList.toggle('hidden', !this.weaponWheelOpen);
+    }
+    this.hud.wheelSlots.forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.w) === this.player.weaponIndex);
+    });
+  }
+
   cycleRadio() {
     const st = radio.nextStation();
     if (this.hud.radioBtn) {
@@ -435,12 +505,23 @@ class GameWorld {
     const tank = new Vehicle(this.city.tankPos.x, this.city.tankPos.y, -Math.PI / 2, 'tank');
     this.vehicles.push(tank);
 
-    // Restore player's saved Personal Garage vehicle outside Kabukicho Safehouse!
+    // Restore player's saved Personal Garage vehicle (with custom armor/engine upgrades!)
     if (this.save.ownedSafehouse && this.save.savedGarageVehicle) {
       const box = this.city.safehouseGarageBox;
       const sv = new Vehicle(box.x, box.y, -Math.PI / 2, this.save.savedGarageVehicle.typeKey || 'sports');
       if (this.save.savedGarageVehicle.color) sv.color = this.save.savedGarageVehicle.color;
+      sv.armorLv = this.save.savedGarageVehicle.armorLv || 0;
+      sv.engineLv = this.save.savedGarageVehicle.engineLv || 0;
+      applyVehicleUpgrades(sv);
       this.vehicles.push(sv);
+    }
+
+    // Secret Boss reward: permanent Gold Private Chopper beside Safehouse!
+    if (this.stats.secretBossDefeated) {
+      const goldHeli = new Vehicle(31.8 * TILE_SIZE, 39.2 * TILE_SIZE, 0, 'heli');
+      goldHeli.name = '専用ゴールドヘリ MY CHOPPER';
+      goldHeli.color = '#e8c15a';
+      this.vehicles.push(goldHeli);
     }
 
     // Spawn ambient Greater-Shinjuku traffic vehicles (including motorcycles, scooters & Tokyo taxis!)
@@ -500,6 +581,7 @@ class GameWorld {
   clearWanted() {
     this.wantedHeat = 0;
     this.wantedCooldown = 0;
+    this.roadblocks = [];
     for (let i = this.vehicles.length - 1; i >= 0; i--) {
       const v = this.vehicles[i];
       if (v.isHeli && v.isPolice && v !== this.player.vehicle) {
@@ -661,6 +743,7 @@ class GameWorld {
           sp.broken = true;
           sp.fallAngle = v.angle;
           if (sp.type === 'hydrant') sp.geyserTimer = 12;
+          if (v.driver === 'player' && this.stats) this.stats.propsDestroyed++;
           this.ambience.propSmash(sp.type);
           if (v.driver === 'player') this.addShake(3.2);
           if (sp.type === 'hydrant') {
@@ -699,9 +782,50 @@ class GameWorld {
     return best ? { ph: best, d: bestD } : null;
   }
 
-  // E / F / pad Y on foot: closest of doorway, payphone, or vehicle wins
+  // E / F / pad Y: disembark/board Yamanote train, open Pay 'n' Spray customizer, or closest doorway/payphone/vehicle
   handleInteractOrVehicle() {
+    if (this.ridingTrain) {
+      this.ridingTrain = false;
+      const st = this.city.train.stoppedStation;
+      const safe = this.city.resolveCircleCollision(
+        st ? st.x + 18 : 25.4 * TILE_SIZE,
+        st ? st.y : clamp(this.player.y, 4 * TILE_SIZE, (this.city.rows - 4) * TILE_SIZE),
+        this.player.radius
+      );
+      this.player.x = safe.x;
+      this.player.y = safe.y;
+      sfx.door();
+      this.showBanner('🚃 JR山手線から下車しました', 1.6);
+      return;
+    }
+
+    if (this.player.vehicle && !this.player.vehicle.destroyed && this.player.vehicle.speed < 70) {
+      const inGarage = this.city.garages.some((g) => dist(this.player.x, this.player.y, g.x, g.y) < g.radius + 14);
+      const inMyGarage =
+        this.save.ownedSafehouse &&
+        dist(this.player.x, this.player.y, this.city.safehouseGarageBox.x, this.city.safehouseGarageBox.y) <
+          this.city.safehouseGarageBox.radius + 16;
+      if ((inGarage || inMyGarage) && !this.player.vehicle.isTank && !this.player.vehicle.isHeli) {
+        this.garageUI.openFor(this.player.vehicle);
+        return;
+      }
+    }
+
     if (!this.player.vehicle) {
+      // Board JR Yamanote Line train at JR Shin-Okubo or JR Shinjuku station platform!
+      const nearStation = this.city.trainStations.find((st) => dist(this.player.x, this.player.y, st.x, st.y) < 46);
+      if (nearStation) {
+        this.ridingTrain = true;
+        this.stats.trainRides++;
+        this.city.train.y = nearStation.stopY;
+        this.city.train.stopTimer = 1.0;
+        this.city.train.lastStoppedId = nearStation.id;
+        sfx.door();
+        this.dialogue.say('jr', `ご乗車ありがとうございます。${nearStation.name}を発車します。降りる時は[E]キーを押してください。`, 4.0);
+        this.showBanner('🚃 JR山手線に乗車！[E]で下車', 2.2);
+        return;
+      }
+
       let bestDoor = null;
       let doorD = 38;
       for (const d of this.city.doorways) {
@@ -966,7 +1090,22 @@ class GameWorld {
       else this.handleInteractOrVehicle();
     }
 
-    if (this.worldMap.open) {
+    if (this.worldMap.open || this.garageUI.open || this.stats.open || this.weaponWheelOpen) {
+      radio.update(dt, this.started);
+      this.ambience.update(dt, this);
+      this.dialogue.update(dt);
+      return;
+    }
+
+    this.dialogue.update(dt);
+
+    // Riding the elevated JR Yamanote Line Train!
+    if (this.ridingTrain) {
+      const prevX = this.player.x;
+      const prevY = this.player.y;
+      this.player.x = this.city.train.x;
+      this.player.y = clamp(this.city.train.y - 72, 2 * TILE_SIZE, (this.city.rows - 2) * TILE_SIZE);
+      this.stats.update(dt, this, dist(prevX, prevY, this.player.x, this.player.y));
       radio.update(dt, this.started);
       this.ambience.update(dt, this);
       return;
@@ -978,6 +1117,9 @@ class GameWorld {
       sfx.pickup();
       this.showBanner('📍 目的地に到着！', 1.6);
     }
+
+    const prevPX = this.player.x;
+    const prevPY = this.player.y;
 
     // Indoor 3/4 Room Gameplay Loop when inside Donki, Bank, Bar, Safehouse, or Casino!
     if (this.interiors.isInside) {
@@ -1009,6 +1151,7 @@ class GameWorld {
     this.updatePoliceSystem(dt);
     this.missions.update(dt, this);
     this.turf.update(dt, this);
+    this.stats.update(dt, this, dist(prevPX, prevPY, this.player.x, this.player.y));
     this.updateEffects(dt);
     radio.update(dt, this.started);
     this.ambience.update(dt, this);
@@ -1721,6 +1864,31 @@ class GameWorld {
       }
     }
 
+    // ★3+ Wanted Level: Deploy a Police Roadblock Barricade ahead on an arterial road!
+    if (stars >= 3 && this.roadblocks.length === 0) {
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const sp = this.city.getRandomRoadSpawn();
+        const d = dist(sp.x, sp.y, this.player.x, this.player.y);
+        if (d > 460 && d < 820) {
+          const perp = sp.angle + Math.PI / 2;
+          this.roadblocks.push({ x: sp.x, y: sp.y, angle: perp });
+          for (const side of [-24, 24]) {
+            const cx = sp.x + Math.cos(perp) * side;
+            const cy = sp.y + Math.sin(perp) * side;
+            const cruiser = new Vehicle(cx, cy, perp, stars >= 4 ? 'swat' : 'police');
+            cruiser.driver = null;
+            cruiser.sirenOn = true;
+            this.vehicles.push(cruiser);
+          }
+          const cop = new NPC(sp.x - Math.cos(sp.angle) * 28, sp.y - Math.sin(sp.angle) * 28, 'cop');
+          cop.state = 'chase';
+          this.npcs.push(cop);
+          this.dialogue.say('police', '全車へ緊急配備！前方の幹線道路に検問バリケードを展開せよ！', 3.6);
+          break;
+        }
+      }
+    }
+
     // ★5 Wanted Level: Dispatch MPD Police Pursuit Helicopter with Sweeping Searchlight!
     if (stars >= 5 && !activePoliceHeli) {
       const ang = Math.random() * Math.PI * 2;
@@ -1854,13 +2022,27 @@ class GameWorld {
     }
 
     let hint = '';
-    if (this.interiors.isInside) {
+    if (this.ridingTrain) {
+      hint = '[E] JR山手線から下車する（新大久保駅・新宿駅に停車）';
+    } else if (this.interiors.isInside) {
       hint = this.interiors.active.currentHint || 'WASDで店内移動 / [E]で購入・調べる / EXITマットで外へ出る';
+    } else if (p.vehicle && p.vehicle.speed < 70 && !p.vehicle.isTank && !p.vehicle.isHeli) {
+      const inGarage = this.city.garages.some((g) => dist(p.x, p.y, g.x, g.y) < g.radius + 14);
+      const inMyGarage =
+        this.save.ownedSafehouse &&
+        dist(p.x, p.y, this.city.safehouseGarageBox.x, this.city.safehouseGarageBox.y) <
+          this.city.safehouseGarageBox.radius + 16;
+      if (inGarage || inMyGarage) {
+        hint = "[E] 車両カスタムガレージを開く（塗装・装甲・エンジン・ニトロ）";
+      }
     } else if (!p.vehicle) {
+      const nearStation = this.city.trainStations.find((st) => dist(p.x, p.y, st.x, st.y) < 46);
       const nearDoor = this.city.doorways.find((d) => dist(p.x, p.y, d.wx, d.wy) < 42);
       const nearPhone = this.nearestPayphone(40);
       const nearCar = this.vehicles.find((v) => this.isBoardable(v) && dist(p.x, p.y, v.x, v.y) < 72);
-      if (nearDoor) {
+      if (nearStation) {
+        hint = `[E] ${nearStation.name} からJR山手線に乗車する`;
+      } else if (nearDoor) {
         hint =
           this.controlMode === 'pad'
             ? nearDoor.prompt.replace('[E]', '[△/Y]')
@@ -1873,14 +2055,15 @@ class GameWorld {
       } else if (nearCar) {
         hint = this.controlMode === 'pad' ? `[△/Y] ${nearCar.name} に乗る` : `[E] / [F] ${nearCar.name} に乗る`;
       } else if (!this.missions.active) {
-        const turfZone = this.turf.canStartAt(p.x, p.y, this);
-        if (turfZone) {
-          hint = `[G] ${turfZone.gang}に縄張り抗争を仕掛ける / [Tab] 全体マップ / [M] ミッション`;
+        if (this.turf.canChallengeSecretBoss(this)) {
+          hint = '[G] 👑 隠しボス「新宿の影・真宮 零」に挑む！';
         } else {
-          hint =
-            this.controlMode === 'pad'
-              ? '[十字上] でミッション開始 / 公衆電話や店舗マットで [△/Y]'
-              : '[M] ミッション / [Tab] 全体マップ / 公衆電話や店舗ドアで [E]';
+          const turfZone = this.turf.canStartAt(p.x, p.y, this);
+          if (turfZone) {
+            hint = `[G] ${turfZone.gang}に縄張り抗争 / [Tab] 全体マップ / [R] 武器ホイール / [P] 実績`;
+          } else {
+            hint = '[M] ミッション / [Tab] 全体マップ / [R] 武器ホイール / [P] 統計＆実績';
+          }
         }
       }
     }

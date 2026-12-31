@@ -15,7 +15,7 @@ const fakeCtx = () =>
     { get: (t, k) => (k in t ? t[k] : noop), set: () => true }
   );
 globalThis.window = { innerWidth: 1280, innerHeight: 800, addEventListener: noop };
-globalThis.document = { createElement: () => ({ width: 64, height: 64, getContext: fakeCtx }) };
+globalThis.document = { createElement: () => ({ width: 64, height: 64, getContext: fakeCtx }), getElementById: () => null };
 
 const root = new URL('../src/', import.meta.url);
 const imp = (p) => import(new URL(p, root).href);
@@ -26,6 +26,8 @@ const { MissionManager } = await imp('missions.js');
 const { SaveManager } = await imp('save.js');
 const { InteriorManager } = await imp('interiors.js');
 const { TurfManager } = await imp('turf.js');
+const { StatsManager } = await imp('stats.js');
+const { applyVehicleUpgrades } = await imp('garage_ui.js');
 const { driveTrafficAI, drivePoliceAI, driveRivalRaceAI, driveEmergencyAI } = await imp('ai.js');
 
 let failures = 0;
@@ -108,6 +110,7 @@ function makeWorld() {
     player: new Player(city.startPos.x, city.startPos.y),
     missions: new MissionManager(),
     turf: new TurfManager(),
+    stats: new StatsManager(),
     save: new SaveManager(),
     interiors: new InteriorManager(),
     vehicles: [],
@@ -270,6 +273,33 @@ const door = (id) => city.doorways.find((d) => d.id === id);
   w.player.hp = 60;
   for (let f = 0; f < 60; f++) driveEmergencyAI(w, amb, 1 / 60);
   check('ambulance renders first aid to injured player', w.player.hp > 60, `hp=${w.player.hp}`);
+
+  // JR Yamanote Line train stops at JR Shin-Okubo station platform
+  city.train.y = 11.0 * TILE_SIZE;
+  city.train.stopTimer = 0;
+  city.train.lastStoppedId = null;
+  city.updateDynamicWorld(0.25, 1.0);
+  check('Yamanote Line train halts at JR Shin-Okubo station', city.train.stopTimer > 4.5 && city.train.stoppedStation?.id === 'shinokubo');
+
+  // Vehicle custom upgrades scale maxHp, maxSpeed & persist in SaveManager
+  const customCar = new Vehicle(city.safehouseGarageBox.x, city.safehouseGarageBox.y, 0, 'sports');
+  const baseHp = customCar.maxHp;
+  const baseSpd = customCar.maxSpeed;
+  customCar.armorLv = 2;
+  customCar.engineLv = 2;
+  applyVehicleUpgrades(customCar);
+  check('custom upgrades increase vehicle maxHp & maxSpeed', customCar.maxHp > baseHp && customCar.maxSpeed > baseSpd, `hp ${baseHp}->${customCar.maxHp}, spd ${baseSpd}->${customCar.maxSpeed}`);
+
+  // Secret Boss unlocks after all 4 turfs conquered -> awards $10k + Gold Private Chopper + achievement!
+  for (const id of ['kabukicho', 'shinokubo', 'nishishinjuku', 'nichome']) w.turf.conquered.add(id);
+  check('secret boss unlocks when all 4 turfs conquered', w.turf.canChallengeSecretBoss(w));
+  w.turf.startSecretBoss(w);
+  check('secret boss Mamiya Rei spawned', !!w.turf.active?.boss && w.turf.active.boss.bossName.includes('真宮'));
+  const cashBeforeBoss = w.player.cash;
+  for (const e of w.turf.active.enemies) e.state = 'dead';
+  w.turf.update(0.1, w);
+  w.stats.update(0.1, w, 0);
+  check('defeating secret boss pays $10,000 and unlocks achievement', w.player.cash === cashBeforeBoss + 10000 && w.stats.secretBossDefeated && w.stats.unlocked.has('secret_boss'));
 }
 
 // ---------------------------------------------------------------- traffic AI (real driveTrafficAI)

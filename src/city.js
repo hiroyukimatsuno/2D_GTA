@@ -33,12 +33,19 @@ export class City {
     this.intersections = [];
     this.underpassRows = new Set();
 
-    // Moving JR Yamanote Line Train state along viaduct col 24!
+    // Moving JR Yamanote Line Train state along viaduct col 24 (stops at Shin-Okubo & Shinjuku stations!)
+    this.trainStations = [
+      { id: 'shinokubo', name: 'JR 新大久保駅', x: 25.4 * TILE_SIZE, y: 10.0 * TILE_SIZE, stopY: 11.5 * TILE_SIZE },
+      { id: 'shinjuku', name: 'JR 新宿駅', x: 25.4 * TILE_SIZE, y: 66.0 * TILE_SIZE, stopY: 67.5 * TILE_SIZE },
+    ];
     this.train = {
       x: (JR_VIADUCT_COL + 0.5) * TILE_SIZE,
       y: 10 * TILE_SIZE,
       vy: 230,
       cars: 5,
+      stopTimer: 0,
+      stoppedStation: null,
+      lastStoppedId: null,
     };
 
     // Key world coordinates
@@ -285,10 +292,29 @@ export class City {
   }
 
   updateDynamicWorld(dt, globalTime) {
-    // 1. Update JR Yamanote Line Train gliding smoothly North-South along the elevated viaduct!
-    this.train.y += this.train.vy * dt;
-    if (this.train.y > (this.rows + 8) * TILE_SIZE) {
-      this.train.y = -8 * TILE_SIZE;
+    // 1. Update JR Yamanote Line Train (stops 5.0s at JR Shin-Okubo & JR Shinjuku platforms!)
+    if (this.train.stopTimer > 0) {
+      this.train.stopTimer -= dt;
+      if (this.train.stopTimer <= 0) {
+        this.train.stopTimer = 0;
+        this.train.stoppedStation = null;
+      }
+    } else {
+      const prevY = this.train.y;
+      this.train.y += this.train.vy * dt;
+      for (const st of this.trainStations) {
+        if (this.train.lastStoppedId !== st.id && prevY < st.stopY && this.train.y >= st.stopY) {
+          this.train.y = st.stopY;
+          this.train.stopTimer = 5.0;
+          this.train.stoppedStation = st;
+          this.train.lastStoppedId = st.id;
+          break;
+        }
+      }
+      if (this.train.y > (this.rows + 8) * TILE_SIZE) {
+        this.train.y = -8 * TILE_SIZE;
+        this.train.lastStoppedId = null;
+      }
     }
 
     // 2. Update Traffic Light cycles (24s full cycle: 9.5s NS Green -> 2.5s NS Yellow -> 9.5s EW Green -> 2.5s EW Yellow)

@@ -1,6 +1,7 @@
 import { TILE, TILE_SIZE, WORLD_W, WORLD_H } from './constants.js';
 import { createTreeSprites, getVehicleStack } from './sprites.js?v=7';
 import { JR_VIADUCT_COL } from './maps/shinjuku_data.js';
+import { WebGLFXOverlay } from './webgl_fx.js';
 
 function roundRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -71,6 +72,9 @@ export class Renderer {
     this.ctx = canvas.getContext('2d');
     this.minimapCanvas = minimapCanvas;
     this.mctx = minimapCanvas.getContext('2d');
+    this.webglFx = new WebGLFXOverlay(
+      typeof document !== 'undefined' && document.getElementById ? document.getElementById('webgl-fx-canvas') : null
+    );
 
     this.treeSprites = createTreeSprites();
 
@@ -244,11 +248,13 @@ export class Renderer {
       ctx.fill();
     }
 
-    // Ground markers: wet rain reflections, doorways, safehouse garage, payphones, Pay 'n' Spray, shops, mission zones, dead NPCs
+    // Ground markers: wet rain reflections, doorways, train stations, roadblocks, safehouse garage, payphones, services
     if (world.weather === 'rain') {
       this.drawWetStreetReflections(ctx, world, inView);
     }
     this.drawDoorways(ctx, world);
+    this.drawTrainStations(ctx, world);
+    this.drawRoadblockMarkers(ctx, world);
     this.drawSafehouseGarageBay(ctx, world);
     this.drawPayphones(ctx, world);
     this.drawServiceZones(ctx, world);
@@ -491,6 +497,9 @@ export class Renderer {
 
     // Gentle BOTW dynamic Day / Sunset / Night lighting + Shinjuku rain + wind motes
     this.drawAtmosphere(ctx, w, h, dt, world.timeOfDay, world.weather);
+
+    // Hardware-accelerated WebGL GPU Dynamic Lighting, Bloom & Wet-Street Specular Shimmer
+    if (this.webglFx) this.webglFx.render(world, this);
 
     // Rotating Minimap with North compass
     this.drawMinimap(world);
@@ -2145,6 +2154,57 @@ export class Renderer {
           ? 'ENTER アジト'
           : 'ENTER 裏カジノ';
       ctx.fillText(shortName, 0, 23.5);
+      ctx.restore();
+    }
+  }
+
+  // JR Yamanote Line Boarding Platforms (JR 新大久保駅 / JR 新宿駅)
+  drawTrainStations(ctx, world) {
+    const stopped = world.city.train.stoppedStation;
+    const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.5);
+    for (const st of world.city.trainStations) {
+      const active = stopped && stopped.id === st.id;
+      ctx.save();
+      ctx.translate(st.x, st.y);
+      ctx.fillStyle = active ? `rgba(140, 233, 84, ${0.28 + pulse * 0.18})` : 'rgba(140, 233, 84, 0.14)';
+      roundRect(ctx, -20, -28, 40, 56, 6);
+      ctx.fill();
+      ctx.strokeStyle = active ? '#8ce954' : 'rgba(140, 233, 84, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.rotate(this.camYaw);
+      ctx.fillStyle = 'rgba(20, 28, 40, 0.86)';
+      roundRect(ctx, -44, -9, 88, 18, 5);
+      ctx.fill();
+      ctx.fillStyle = '#8ce954';
+      ctx.font = '800 9px "Hiragino Kaku Gothic ProN", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(active ? `🚃 ${st.name} 停車中!` : `🚃 ${st.name}`, 0, 3);
+      ctx.restore();
+    }
+  }
+
+  // ★3+ Police Roadblock Barricade Cones & Hazard Stripes
+  drawRoadblockMarkers(ctx, world) {
+    if (!world.roadblocks || world.roadblocks.length === 0) return;
+    const flash = Math.sin(this.time * 12) > 0;
+    for (const rb of world.roadblocks) {
+      ctx.save();
+      ctx.translate(rb.x, rb.y);
+      ctx.rotate(rb.angle);
+      ctx.fillStyle = '#f97316';
+      roundRect(ctx, -48, -5, 96, 10, 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffef7';
+      for (let x = -42; x < 42; x += 18) {
+        ctx.fillRect(x, -5, 9, 10);
+      }
+      ctx.fillStyle = flash ? '#ff5c6c' : '#56ccf2';
+      ctx.beginPath();
+      ctx.arc(-44, 0, 4, 0, Math.PI * 2);
+      ctx.arc(44, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
   }

@@ -10,6 +10,7 @@
 <body>
   <div id="game-wrapper">
     <canvas id="game-canvas"></canvas>
+    <canvas id="webgl-fx-canvas"></canvas>
 
     <!-- CRT Scanline overlay -->
     <div id="crt-overlay" class="crt-enabled"></div>
@@ -86,6 +87,8 @@
         <div class="ctrl-title">
           <span>CONTROLS <button id="cycle-mode-btn" title="操作モード切替">⌨+🖱</button></span>
           <span style="display:flex;gap:4px;">
+            <button id="toggle-stats-btn" title="統計・実績画面 (P)">🏆</button>
+            <button id="toggle-wheel-btn" title="武器ホイール (R)">🎡</button>
             <button id="toggle-touch-btn" title="スマホ用タッチUI表示切替">📱</button>
             <button id="toggle-audio" title="Mute/Unmute">🔊</button>
           </span>
@@ -159,6 +162,49 @@
         <button id="touch-drift" class="touch-btn">DRIFT</button>
         <button id="touch-sprint" class="touch-btn">NITRO</button>
         <button id="touch-shoot" class="touch-btn primary">FIRE</button>
+      </div>
+    </div>
+
+    <!-- Character Dialogue Cutscene Box -->
+    <div id="dialogue-box" class="hidden">
+      <div id="dialogue-portrait">🕶</div>
+      <div class="dialogue-content">
+        <div id="dialogue-speaker">闇ブローカー・銀次</div>
+        <div id="dialogue-text">準備はいいか？</div>
+      </div>
+    </div>
+
+    <!-- Radial Weapon Wheel (Hold or Press R) -->
+    <div id="weapon-wheel-overlay" class="hidden">
+      <div class="weapon-wheel">
+        <button class="wheel-slot" data-w="0" style="--ang:-90deg;">👊<span>素手</span></button>
+        <button class="wheel-slot" data-w="1" style="--ang:-18deg;">🔫<span>9MM</span></button>
+        <button class="wheel-slot" data-w="2" style="--ang:54deg;">⚡<span>SMG</span></button>
+        <button class="wheel-slot" data-w="3" style="--ang:126deg;">💥<span>SG</span></button>
+        <button class="wheel-slot" data-w="4" style="--ang:198deg;">🚀<span>RPG</span></button>
+        <div class="wheel-center">WEAPON<br>[R]</div>
+      </div>
+    </div>
+
+    <!-- Pay 'n' Spray Vehicle Custom Garage Modal -->
+    <div id="garage-overlay" class="hidden">
+      <div class="modal-card">
+        <div class="worldmap-header">
+          <span id="garage-title">🔧 PAY 'N' SPRAY CUSTOM</span>
+          <button id="garage-close" class="map-action-btn primary">閉じる (Esc)</button>
+        </div>
+        <div id="garage-body"></div>
+      </div>
+    </div>
+
+    <!-- Statistics & Achievements Modal (P) -->
+    <div id="stats-overlay" class="hidden">
+      <div class="modal-card">
+        <div class="worldmap-header">
+          <span>🏆 プレイ統計 ＆ 実績（ACHIEVEMENTS）</span>
+          <button id="stats-close" class="map-action-btn primary">閉じる (P)</button>
+        </div>
+        <div id="stats-body"></div>
       </div>
     </div>
 
