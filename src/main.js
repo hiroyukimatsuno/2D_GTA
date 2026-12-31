@@ -2,11 +2,15 @@ import { TILE, TILE_SIZE, WEAPONS, VEHICLE_TYPES, WORLD_W, WORLD_H } from './con
 import { City } from './city.js';
 import { Player, Vehicle, NPC, Projectile, clamp, dist, normalizeAngle } from './entities.js';
 import { MissionManager } from './missions.js';
-import { driveTrafficAI, drivePoliceAI } from './ai.js';
+import { driveTrafficAI, drivePoliceAI, driveRivalRaceAI, driveEmergencyAI } from './ai.js';
 import { Renderer } from './renderer.js';
 import { GamepadManager } from './gamepad.js';
 import { SaveManager } from './save.js';
 import { InteriorManager } from './interiors.js';
+import { TurfManager } from './turf.js';
+import { AmbienceEngine } from './ambience.js';
+import { WorldMapOverlay } from './worldmap.js';
+import { TouchController } from './hud.js';
 import { sfx } from './audio.js';
 import { radio } from './radio.js';
 
@@ -14,12 +18,17 @@ class GameWorld {
   constructor() {
     this.city = new City();
     this.missions = new MissionManager();
+    this.turf = new TurfManager();
     this.gamepad = new GamepadManager();
     this.save = new SaveManager();
     this.interiors = new InteriorManager();
+    this.ambience = new AmbienceEngine();
+    this.touch = new TouchController();
+    this.waypoint = null;
     this.canvas = document.getElementById('game-canvas');
     this.minimapCanvas = document.getElementById('minimap-canvas');
     this.renderer = new Renderer(this.canvas, this.minimapCanvas);
+    this.worldMap = new WorldMapOverlay(this);
 
     // Start player in Kabukicho Ichibangai / Central Road!
     this.player = new Player(this.city.startPos.x, this.city.startPos.y);
@@ -95,6 +104,8 @@ class GameWorld {
       gameoverTitle: document.getElementById('gameover-title'),
       gameoverSub: document.getElementById('gameover-sub'),
       audioBtn: document.getElementById('toggle-audio'),
+      touchBtn: document.getElementById('toggle-touch-btn'),
+      minimapFrame: document.getElementById('minimap-frame'),
       cycleModeBtn: document.getElementById('cycle-mode-btn'),
       radioBtn: document.getElementById('radio-pill'),
       modeBtns: Array.from(document.querySelectorAll('.mode-btn')),
@@ -113,13 +124,22 @@ class GameWorld {
 
     window.addEventListener('keydown', (e) => {
       const code = e.code;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
         e.preventDefault();
       }
       this.keys.add(code);
 
       if (!this.started) {
         if (code === 'Enter' || code === 'Space') this.startGame();
+        return;
+      }
+
+      if (code === 'Tab') {
+        this.worldMap.toggle();
+        return;
+      }
+      if (this.worldMap.open) {
+        if (code === 'Escape') this.worldMap.setOpen(false);
         return;
       }
 
@@ -173,6 +193,9 @@ class GameWorld {
         if (!this.missions.active && !this.interiors.isInside) {
           this.missions.startNextMission(this);
         }
+      } else if (code === 'KeyG') {
+        const z = this.turf.canStartAt(this.player.x, this.player.y, this);
+        if (z) this.turf.startTurfWar(z, this);
       } else if (code === 'KeyB') {
         this.cycleRadio();
       }
@@ -249,6 +272,19 @@ class GameWorld {
       this.hud.weather.addEventListener('click', (e) => {
         e.currentTarget.blur();
         this.toggleWeather();
+      });
+    }
+    if (this.hud.minimapFrame) {
+      this.hud.minimapFrame.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (this.started) this.worldMap.toggle();
+      });
+    }
+    if (this.hud.touchBtn) {
+      this.hud.touchBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        const on = this.touch.toggle();
+        if (this.started) this.showBanner(on ? '📱 タッチ操作UI ON' : '📱 タッチ操作UI OFF', 1.3);
       });
     }
 
@@ -574,6 +610,74 @@ class GameWorld {
     }
 
     this.addWantedHeat(1.2);
+    this.dispatchEmergency('fire', x, y);
+  }
+
+  // Dispatch a Tokyo Fire Dept Firetruck or Ambulance on a nearby road (max 1 active per type)
+  dispatchEmergency(kind, x, y) {
+    const isFire = kind === 'fire';
+    const exists = this.vehicles.some(
+      (v) => !v.destroyed && v.driver === 'emergency' && (isFire ? v.isFiretruck : v.isAmbulance)
+    );
+    if (exists) return;
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const sp = this.city.getRandomRoadSpawn();
+      const d = dist(sp.x, sp.y, x, y);
+      if (d > 380 && d < 820) {
+        const unit = new Vehicle(sp.x, sp.y, sp.angle, isFire ? 'firetruck' : 'ambulance');
+        unit.driver = 'emergency';
+        unit.sirenOn = true;
+        unit.emergencyTarget = { x, y, kind };
+        this.vehicles.push(unit);
+        break;
+      }
+    }
+  }
+
+  updateDestructibleProps(dt) {
+    for (const sp of this.city.streetProps) {
+      if (sp.broken) {
+        if (sp.geyserTimer > 0) {
+          sp.geyserTimer = Math.max(0, sp.geyserTimer - dt);
+          if (Math.random() < 0.45) {
+            this.spawnParticle(
+              sp.x + (Math.random() - 0.5) * 14,
+              sp.y + (Math.random() - 0.5) * 10,
+              (Math.random() - 0.5) * 40,
+              -30 - Math.random() * 40,
+              '#bae6fd',
+              3.5,
+              0.32,
+              'dot'
+            );
+          }
+        }
+        continue;
+      }
+      for (const v of this.vehicles) {
+        if (v.destroyed || v.speed < 75 || (v.isHeli && v.altitude > 14)) continue;
+        if (dist(v.x, v.y, sp.x, sp.y) < v.radius + 9) {
+          sp.broken = true;
+          sp.fallAngle = v.angle;
+          if (sp.type === 'hydrant') sp.geyserTimer = 12;
+          this.ambience.propSmash(sp.type);
+          if (v.driver === 'player') this.addShake(3.2);
+          if (sp.type === 'hydrant') {
+            for (let k = 0; k < 10; k++) {
+              this.spawnParticle(sp.x, sp.y, (Math.random() - 0.5) * 120, (Math.random() - 0.5) * 120, '#bae6fd', 5, 0.45, 'puff');
+            }
+          } else if (sp.type === 'bench') {
+            for (let k = 0; k < 8; k++) {
+              this.spawnParticle(sp.x, sp.y, (Math.random() - 0.5) * 110, (Math.random() - 0.5) * 110, '#c48652', 4.5, 0.4, 'dot');
+            }
+          } else {
+            this.spawnSparks(sp.x, sp.y, 7);
+          }
+          break;
+        }
+      }
+    }
   }
 
   // A vehicle can be boarded from the street only if it is intact and not airborne
@@ -797,6 +901,9 @@ class GameWorld {
     if (this.missions.active) {
       this.missions.fail(this, 'MISSION FAILED');
     }
+    if (this.turf.active) {
+      this.turf.cancel(this);
+    }
     this.hud.gameoverOverlay.classList.add('hidden');
   }
 
@@ -818,6 +925,7 @@ class GameWorld {
     }
 
     this.renderer.render(this, dt);
+    if (this.worldMap.open) this.worldMap.render();
     this.updateHud();
 
     requestAnimationFrame((t) => this.loop(t));
@@ -843,11 +951,40 @@ class GameWorld {
       if (this.bannerTimer <= 0) this.hud.bigBanner.classList.add('hidden');
     }
 
+    // Consume one-frame touch actions
+    const tEdges = this.touch.consumeEdges();
+    if (tEdges.justMap) this.worldMap.toggle();
+    if (tEdges.justWeaponNext && !this.player.vehicle) {
+      this.player.weaponIndex = (this.player.weaponIndex + 1) % WEAPONS.length;
+    }
+    if (tEdges.justTurf) {
+      const z = this.turf.canStartAt(this.player.x, this.player.y, this);
+      if (z) this.turf.startTurfWar(z, this);
+    }
+    if (tEdges.justInteract) {
+      if (this.interiors.isInside) this.justInteractQueued = true;
+      else this.handleInteractOrVehicle();
+    }
+
+    if (this.worldMap.open) {
+      radio.update(dt, this.started);
+      this.ambience.update(dt, this);
+      return;
+    }
+
+    // Clear custom GPS Waypoint Pin once player arrives within 65px
+    if (this.waypoint && !this.interiors.isInside && dist(this.player.x, this.player.y, this.waypoint.x, this.waypoint.y) < 65) {
+      this.waypoint = null;
+      sfx.pickup();
+      this.showBanner('📍 目的地に到着！', 1.6);
+    }
+
     // Indoor 3/4 Room Gameplay Loop when inside Donki, Bank, Bar, Safehouse, or Casino!
     if (this.interiors.isInside) {
       this.updateInteriorInput(dt);
       this.missions.update(dt, this);
       radio.update(dt, this.started);
+      this.ambience.update(dt, this);
       if (this.player.dead) {
         sfx.wasted();
         this.hud.gameoverTitle.textContent = 'WASTED';
@@ -862,6 +999,7 @@ class GameWorld {
 
     this.updatePlayer(dt);
     this.updateVehicles(dt);
+    this.updateDestructibleProps(dt);
     this.resolveVehicleCollisions();
     this.updateNPCs(dt);
     this.resolveCharacterVehicleCollisions();
@@ -870,8 +1008,10 @@ class GameWorld {
     this.updateServices();
     this.updatePoliceSystem(dt);
     this.missions.update(dt, this);
+    this.turf.update(dt, this);
     this.updateEffects(dt);
     radio.update(dt, this.started);
+    this.ambience.update(dt, this);
 
     // Payphones are opened with E / pad Y (see handleInteractOrVehicle), never by just walking past.
 
@@ -913,6 +1053,9 @@ class GameWorld {
     if (usePad && Math.hypot(gp.moveX, gp.moveY) > 0.05) {
       ix = gp.moveX;
       iy = gp.moveY;
+    } else if (this.touch.enabled && Math.hypot(this.touch.moveX, this.touch.moveY) > 0.08) {
+      ix = this.touch.moveX;
+      iy = this.touch.moveY;
     }
 
     const shotQueued = this.justShotQueued;
@@ -992,10 +1135,13 @@ class GameWorld {
     if (p.vehicle) {
       const kbThrottle = (up ? 1 : 0) - (down ? 1 : 0);
       const kbSteer = (right ? 1 : 0) - (left ? 1 : 0);
-      const throttle = usePad && Math.abs(gp.throttle) > 0.05 ? gp.throttle : kbThrottle;
-      const steer = usePad && Math.abs(gp.steer) > 0.05 ? gp.steer : kbSteer;
-      const handbrake = space || (usePad && gp.handbrake);
-      const nitro = (shift || (usePad && gp.sprint)) && this.save.unlockedNitro;
+      const touchThrottle = this.touch.enabled && Math.abs(this.touch.moveY) > 0.1 ? -this.touch.moveY : 0;
+      const touchSteer = this.touch.enabled && Math.abs(this.touch.moveX) > 0.1 ? this.touch.moveX : 0;
+      const throttle =
+        usePad && Math.abs(gp.throttle) > 0.05 ? gp.throttle : touchThrottle !== 0 ? touchThrottle : kbThrottle;
+      const steer = usePad && Math.abs(gp.steer) > 0.05 ? gp.steer : touchSteer !== 0 ? touchSteer : kbSteer;
+      const handbrake = space || (usePad && gp.handbrake) || (this.touch.enabled && this.touch.handbrake);
+      const nitro = (shift || (usePad && gp.sprint) || (this.touch.enabled && this.touch.sprint)) && this.save.unlockedNitro;
 
       p.vehicle.applyDriving(dt, throttle, steer, handbrake, this, nitro);
       p.x = p.vehicle.x;
@@ -1051,6 +1197,9 @@ class GameWorld {
       if (usePad && Math.hypot(gp.moveX, gp.moveY) > 0.05) {
         ix = gp.moveX;
         iy = gp.moveY;
+      } else if (this.touch.enabled && Math.hypot(this.touch.moveX, this.touch.moveY) > 0.08) {
+        ix = this.touch.moveX;
+        iy = this.touch.moveY;
       }
       // Rotate movement input by current camera yaw so W always walks UP on screen!
       const cy = Math.cos(this.renderer.camYaw);
@@ -1060,7 +1209,7 @@ class GameWorld {
 
       const len = Math.hypot(mx, my);
       const clampedLen = Math.min(1, len);
-      const sprinting = shift || (usePad && gp.sprint);
+      const sprinting = shift || (usePad && gp.sprint) || (this.touch.enabled && this.touch.sprint);
       const moveSpeed = sprinting ? 225 : 152;
       if (len > 0) {
         mx = (mx / len) * moveSpeed * clampedLen;
@@ -1088,7 +1237,7 @@ class GameWorld {
         p.angle += diff * Math.min(1, dt * 16);
       }
 
-      if ((useMouse && this.mouse.down) || kbShoot || (usePad && gp.shoot)) {
+      if ((useMouse && this.mouse.down) || kbShoot || (usePad && gp.shoot) || (this.touch.enabled && this.touch.shoot)) {
         this.firePlayerWeapon();
       }
     }
@@ -1102,6 +1251,10 @@ class GameWorld {
         this.driveTrafficAI(v, dt);
       } else if (v.driver === 'police') {
         this.drivePoliceAI(v, dt);
+      } else if (v.driver === 'racer') {
+        driveRivalRaceAI(this, v, dt);
+      } else if (v.driver === 'emergency') {
+        driveEmergencyAI(this, v, dt);
       } else if (v.driver === null) {
         v.applyDriving(dt, 0, 0, false, this);
       }
@@ -1118,6 +1271,9 @@ class GameWorld {
           if (npc.state === 'dead') continue;
           if (dist(v.x, v.y, npc.x, npc.y) < v.radius + npc.radius - 4) {
             npc.takeDamage(120, this, v.driver === 'player');
+            if (npc.role === 'ped' && Math.random() < 0.45) {
+              this.dispatchEmergency('medic', npc.x, npc.y);
+            }
             if (v.driver === 'player') {
               sfx.crash(0.35);
               this.addShake(3);
@@ -1717,10 +1873,15 @@ class GameWorld {
       } else if (nearCar) {
         hint = this.controlMode === 'pad' ? `[△/Y] ${nearCar.name} に乗る` : `[E] / [F] ${nearCar.name} に乗る`;
       } else if (!this.missions.active) {
-        hint =
-          this.controlMode === 'pad'
-            ? '[十字上] でミッション開始 / 公衆電話や店舗マットで [△/Y]'
-            : '[M] でミッション開始 / 公衆電話や光る店舗ドアで [E]';
+        const turfZone = this.turf.canStartAt(p.x, p.y, this);
+        if (turfZone) {
+          hint = `[G] ${turfZone.gang}に縄張り抗争を仕掛ける / [Tab] 全体マップ / [M] ミッション`;
+        } else {
+          hint =
+            this.controlMode === 'pad'
+              ? '[十字上] でミッション開始 / 公衆電話や店舗マットで [△/Y]'
+              : '[M] ミッション / [Tab] 全体マップ / 公衆電話や店舗ドアで [E]';
+        }
       }
     }
     if (hint) {
@@ -1730,7 +1891,7 @@ class GameWorld {
       this.hud.promptHint.classList.add('hidden');
     }
 
-    // Mission panel
+    // Mission or Turf War panel
     if (this.missions.active) {
       const m = this.missions.active;
       this.hud.missionPanel.classList.remove('hidden');
@@ -1741,6 +1902,13 @@ class GameWorld {
       const ss = String(secs % 60).padStart(2, '0');
       this.hud.missionTimer.textContent = `${mm}:${ss}`;
       this.hud.missionTimer.classList.remove('hidden');
+    } else if (this.turf.active) {
+      const a = this.turf.active;
+      const left = a.enemies.filter((e) => e.state !== 'dead').length;
+      this.hud.missionPanel.classList.remove('hidden');
+      this.hud.missionTitle.textContent = `⚔ 縄張り抗争: ${a.zone.name}（${a.zone.gang}）`;
+      this.hud.missionDesc.textContent = `Wave ${a.wave} / 3 — 敵残り ${left} 人${a.boss && a.boss.state !== 'dead' ? `（BOSS: ${a.boss.bossName}）` : ''}`;
+      this.hud.missionTimer.classList.add('hidden');
     } else {
       this.hud.missionPanel.classList.add('hidden');
     }

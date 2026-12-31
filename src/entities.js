@@ -88,8 +88,15 @@ export class Vehicle {
     this.isTaxi = !!spec.isTaxi;
     this.isTank = !!spec.isTank;
     this.isHeli = !!spec.isHeli;
+    this.isAmbulance = !!spec.isAmbulance;
+    this.isFiretruck = !!spec.isFiretruck;
 
-    this.driver = null; // 'player' | 'traffic' | 'police' | 'mission' | null
+    this.driver = null; // 'player' | 'traffic' | 'police' | 'racer' | 'emergency' | 'mission' | null
+    this.racerCp = 0;
+    this.racerLapDone = false;
+    this.emergencyTarget = null;
+    this.emergencyTimer = 0;
+    this.sprayTimer = 0;
     this.sirenOn = false;
     this.sirenPhase = Math.random() * Math.PI * 2;
     this.braking = false;
@@ -374,6 +381,8 @@ export class NPC {
     this.fireCooldown = 0.5 + Math.random() * 0.6;
     this.walkAnim = Math.random() * 10;
     this.deadTimer = 0;
+    this.isBoss = false;
+    this.bossName = '';
 
     const pedShirts = ['#c9645b', '#569c6d', '#5484b5', '#d9984a', '#8c6fa1', '#4d949e', '#cc7894', '#dcd5c7'];
     this.shirtColor =

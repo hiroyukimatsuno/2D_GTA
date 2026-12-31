@@ -40,6 +40,9 @@ export class SaveManager {
       if (typeof data.nextMissionIndex === 'number') {
         world.missions.nextMissionIndex = data.nextMissionIndex;
       }
+      if (Array.isArray(data.conqueredTurfs) && world.turf) {
+        world.turf.conquered = new Set(data.conqueredTurfs);
+      }
       return true;
     } catch (_) {
       return false;
@@ -72,6 +75,7 @@ export class SaveManager {
         completedCount: world.missions.completedCount,
         nextMissionIndex: world.missions.nextMissionIndex,
         bankRestockAt: this.bankRestockAt,
+        conqueredTurfs: world.turf ? Array.from(world.turf.conquered) : [],
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       return true;

@@ -369,6 +369,7 @@ html, body {
 }
 
 #toggle-audio,
+#toggle-touch-btn,
 #cycle-mode-btn {
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(242, 224, 174, 0.4);
@@ -381,8 +382,154 @@ html, body {
 }
 
 #cycle-mode-btn:hover,
+#toggle-touch-btn:hover,
 #toggle-audio:hover {
   background: rgba(242, 224, 174, 0.25);
+}
+
+/* Full-Screen Shinjuku Interactive Map */
+#worldmap-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 18, 30, 0.72);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+
+.worldmap-card {
+  background: rgba(20, 27, 40, 0.94);
+  border: 1.5px solid rgba(242, 224, 174, 0.65);
+  border-radius: 16px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  max-width: 94vw;
+  max-height: 94vh;
+}
+
+.worldmap-header,
+.worldmap-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f7ebd0;
+}
+
+#worldmap-canvas {
+  display: block;
+  width: min(560px, 76vh, 88vw);
+  height: min(560px, 76vh, 88vw);
+  border-radius: 10px;
+  border: 1px solid rgba(242, 224, 174, 0.4);
+  cursor: crosshair;
+}
+
+.map-action-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff8e6;
+  border: 1px solid rgba(242, 224, 174, 0.45);
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.map-action-btn.primary {
+  background: linear-gradient(180deg, #f5df9a, #dbb763);
+  color: #1c2433;
+  border: none;
+}
+
+/* Mobile / Tablet Virtual Touch Controls */
+#touch-controls {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+#touch-stick-zone {
+  position: absolute;
+  bottom: 34px;
+  left: 28px;
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(22, 29, 42, 0.48);
+  border: 2px solid rgba(242, 224, 174, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+#touch-stick-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(245, 223, 154, 0.85);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4);
+}
+
+#touch-actions {
+  position: absolute;
+  bottom: 28px;
+  right: 22px;
+  display: grid;
+  grid-template-columns: repeat(3, 54px);
+  gap: 8px;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.touch-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(22, 29, 42, 0.68);
+  color: #fff8e6;
+  border: 1.5px solid rgba(242, 224, 174, 0.6);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.touch-btn.small {
+  height: 42px;
+  border-radius: 12px;
+  font-size: 15px;
+}
+
+.touch-btn.primary {
+  background: rgba(224, 92, 92, 0.82);
+  border-color: #ffd6d6;
+}
+
+body.touch-ui-active #hud-bottom-left {
+  bottom: 168px;
+}
+
+body.touch-ui-active #hud-bottom-right {
+  bottom: 205px;
+}
+
+body.touch-ui-active #ctrl-grid {
+  display: none;
+}
+
+body.touch-ui-active .ctrl-title {
+  margin-bottom: 0;
 }
 
 .mode-picker {

@@ -16,9 +16,9 @@
 
     <!-- Top-left: Minimap & Zone -->
     <div id="hud-top-left">
-      <div id="minimap-frame">
+      <div id="minimap-frame" title="クリックまたはTabキーで全体マップを開く" style="pointer-events:auto;cursor:pointer;">
         <canvas id="minimap-canvas" width="180" height="180"></canvas>
-        <div id="minimap-label">RADAR</div>
+        <div id="minimap-label">MAP [Tab]</div>
       </div>
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
         <div id="zone-banner">歌舞伎町一番街</div>
@@ -85,7 +85,10 @@
       <div id="controls-panel">
         <div class="ctrl-title">
           <span>CONTROLS <button id="cycle-mode-btn" title="操作モード切替">⌨+🖱</button></span>
-          <button id="toggle-audio" title="Mute/Unmute">🔊</button>
+          <span style="display:flex;gap:4px;">
+            <button id="toggle-touch-btn" title="スマホ用タッチUI表示切替">📱</button>
+            <button id="toggle-audio" title="Mute/Unmute">🔊</button>
+          </span>
         </div>
         <div id="ctrl-grid" class="ctrl-grid">
           <span><kbd>WASD</kbd> 移動 / 運転</span>
@@ -122,6 +125,40 @@
           <div id="pad-status-note" class="pad-status-note hidden">コントローラーのボタンを押すと接続されます</div>
         </div>
         <button id="start-btn" class="arcade-btn">PLAY NOW</button>
+      </div>
+    </div>
+
+    <!-- Full-Screen Greater Shinjuku Interactive Map (Tab / Click Minimap) -->
+    <div id="worldmap-overlay" class="hidden">
+      <div class="worldmap-card">
+        <div class="worldmap-header">
+          <span>🗺 大新宿全体マップ（クリックでGPSピン設定 / 右クリックで解除）</span>
+          <span id="worldmap-turf-summary" style="color:#a8f0b8;font-size:12px;">縄張り制圧: 0 / 4 エリア</span>
+        </div>
+        <canvas id="worldmap-canvas" width="560" height="560"></canvas>
+        <div class="worldmap-footer">
+          <span style="font-size:11px;color:#cbd5e1;">● 店舗入口　■ Pay 'n' Spray　🟢 制圧済エリア　🔵 GPSピン</span>
+          <div style="display:flex;gap:8px;">
+            <button id="worldmap-clear-pin" class="map-action-btn">ピン消去</button>
+            <button id="worldmap-close" class="map-action-btn primary">閉じる (Tab)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile / Tablet Virtual Touch Controls -->
+    <div id="touch-controls" class="hidden">
+      <div id="touch-stick-zone">
+        <div id="touch-stick-knob"></div>
+      </div>
+      <div id="touch-actions">
+        <button id="touch-map" class="touch-btn small">🗺</button>
+        <button id="touch-turf" class="touch-btn small">⚔</button>
+        <button id="touch-weapon" class="touch-btn small">🔫</button>
+        <button id="touch-interact" class="touch-btn">E</button>
+        <button id="touch-drift" class="touch-btn">DRIFT</button>
+        <button id="touch-sprint" class="touch-btn">NITRO</button>
+        <button id="touch-shoot" class="touch-btn primary">FIRE</button>
       </div>
     </div>
 

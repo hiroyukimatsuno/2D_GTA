@@ -25,7 +25,8 @@ const { Player, Vehicle, clamp } = await imp('entities.js');
 const { MissionManager } = await imp('missions.js');
 const { SaveManager } = await imp('save.js');
 const { InteriorManager } = await imp('interiors.js');
-const { driveTrafficAI, drivePoliceAI } = await imp('ai.js');
+const { TurfManager } = await imp('turf.js');
+const { driveTrafficAI, drivePoliceAI, driveRivalRaceAI, driveEmergencyAI } = await imp('ai.js');
 
 let failures = 0;
 const check = (name, cond, detail = '') => {
@@ -106,6 +107,7 @@ function makeWorld() {
     city,
     player: new Player(city.startPos.x, city.startPos.y),
     missions: new MissionManager(),
+    turf: new TurfManager(),
     save: new SaveManager(),
     interiors: new InteriorManager(),
     vehicles: [],
@@ -223,6 +225,51 @@ const door = (id) => city.doorways.find((d) => d.id === id);
     w.missions.fail(w, 'test');
   }
   check('all 7 mission types start', types.join() === 'heist,race,delivery,convoy,hit,getaway,survival', types.join());
+
+  // Street Race spawns 3 competitive AI rival racers that actually drive toward CP1
+  w.missions.startStreetRaceMission(w);
+  const racers = w.missions.active.racers;
+  check('street race spawns 3 rival racers', racers.length === 3 && racers.every((r) => r.driver === 'racer'));
+  const r0Start = [racers[0].x, racers[0].y];
+  for (let f = 0; f < 120; f++) {
+    for (const r of racers) {
+      driveRivalRaceAI(w, r, 1 / 60);
+      r.updatePhysics(1 / 60, city, w);
+    }
+  }
+  const r0Moved = Math.hypot(racers[0].x - r0Start[0], racers[0].y - r0Start[1]);
+  check('rival racers accelerate and navigate course', r0Moved > 120, `${r0Moved.toFixed(0)}px`);
+  w.missions.fail(w, 'test');
+
+  // Turf War: 3 waves + District Boss + Save persistence
+  const z = w.turf.canStartAt(w.player.x, w.player.y, w);
+  check('can start turf war in Kabukicho', !!z && z.id === 'kabukicho');
+  w.turf.startTurfWar(z, w);
+  for (let wave = 1; wave <= 3; wave++) {
+    check(`turf wave ${wave} spawned enemies`, w.turf.active.wave === wave && w.turf.active.enemies.length >= 3);
+    if (wave === 3) check('turf wave 3 spawns District Boss', !!w.turf.active.boss && w.turf.active.boss.isBoss);
+    for (const e of w.turf.active.enemies) e.state = 'dead';
+    w.turf.update(0.1, w);
+    if (wave < 3) w.turf.update(2.2, w); // advance between-wave timer
+  }
+  check('clearing wave 3 conquers district', w.turf.conquered.has('kabukicho'));
+  const wTurfReload = makeWorld();
+  wTurfReload.save.loadInto(wTurfReload);
+  check('save persists conquered turf zones', wTurfReload.turf.conquered.has('kabukicho'));
+
+  // Emergency Firetruck & Ambulance AI response + return to traffic
+  const fire = new Vehicle(city.startPos.x + 80, city.startPos.y, 0, 'firetruck');
+  fire.driver = 'emergency';
+  fire.emergencyTarget = { x: city.startPos.x, y: city.startPos.y, kind: 'fire' };
+  for (let f = 0; f < 320; f++) driveEmergencyAI(w, fire, 1 / 60);
+  check('firetruck responds and finishes duty cleanly', fire.driver === 'traffic' && !fire.sirenOn);
+
+  const amb = new Vehicle(city.startPos.x + 60, city.startPos.y, 0, 'ambulance');
+  amb.driver = 'emergency';
+  amb.emergencyTarget = { x: city.startPos.x, y: city.startPos.y, kind: 'medic' };
+  w.player.hp = 60;
+  for (let f = 0; f < 60; f++) driveEmergencyAI(w, amb, 1 / 60);
+  check('ambulance renders first aid to injured player', w.player.hp > 60, `hp=${w.player.hp}`);
 }
 
 // ---------------------------------------------------------------- traffic AI (real driveTrafficAI)

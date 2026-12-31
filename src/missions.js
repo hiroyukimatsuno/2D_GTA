@@ -56,23 +56,47 @@ export class MissionManager {
     world.showBanner('SHINJUKU BANK HEIST', 2.2);
   }
 
-  // 2. 6-Checkpoint Grand Greater-Shinjuku Circuit (Kabukicho -> O-Guard -> Tocho -> Alta -> Meiji-dori -> Godzilla!)
+  // 2. 6-Checkpoint Grand Greater-Shinjuku Circuit with 3 Competitive AI Rival Racers!
   startStreetRaceMission(world) {
     const checkpoints = world.city.raceCheckpoints;
+    const racers = [];
+    const specs = [
+      ['sports', '#38bdf8', 'RIVAL GT-R'],
+      ['muscle', '#f7d560', 'RIVAL COUPE'],
+      ['bike', '#e05656', 'RIVAL ZEPHYR'],
+    ];
+    const baseSpawn = world.findNearbyRoadPos(world.player.x, world.player.y);
+    for (let i = 0; i < specs.length; i++) {
+      const [typeKey, color, name] = specs[i];
+      const sp = world.findNearbyRoadPos(
+        baseSpawn.x + (i - 1) * 58,
+        baseSpawn.y + (i % 2 === 0 ? -42 : 42)
+      );
+      const r = new Vehicle(sp.x, sp.y, sp.angle, typeKey);
+      r.color = color;
+      r.name = name;
+      r.driver = 'racer';
+      r.racerCp = 0;
+      r.racerLapDone = false;
+      r.missionTarget = true;
+      world.vehicles.push(r);
+      racers.push(r);
+    }
 
     this.active = {
       type: 'race',
-      title: 'MISSION: 大新宿グランドサーキット',
-      desc: `チェックポイント 1 / ${checkpoints.length}（新宿大ガード下）を通過しろ！`,
+      title: 'MISSION: 大新宿グランドサーキット (VS 3台)',
+      desc: `1位/4台 — CP 1 / ${checkpoints.length}（新宿大ガード下）を通過しろ！`,
       checkpoints,
+      racers,
       cpIndex: 0,
       targetX: checkpoints[0].x,
       targetY: checkpoints[0].y,
       radius: 72,
-      timer: 115,
+      timer: 120,
       reward: 2400,
     };
-    world.showBanner('GREATER SHINJUKU CIRCUIT!', 2.2);
+    world.showBanner('GREATER SHINJUKU GRAND RACE!', 2.2);
   }
 
   // 3. Cross-District High-Speed Bike Courier
@@ -295,18 +319,35 @@ export class MissionManager {
         this.complete(world);
       }
     } else if (this.active.type === 'race') {
-      if (dist(px, py, this.active.targetX, this.active.targetY) < this.active.radius) {
+      const m = this.active;
+      const racers = m.racers || [];
+      let rank = 1;
+      const pDist = dist(px, py, m.targetX, m.targetY);
+      for (const r of racers) {
+        if (r.racerLapDone) {
+          rank++;
+        } else if (r.racerCp > m.cpIndex) {
+          rank++;
+        } else if (r.racerCp === m.cpIndex) {
+          const rcp = m.checkpoints[r.racerCp];
+          if (rcp && dist(r.x, r.y, rcp.x, rcp.y) < pDist) rank++;
+        }
+      }
+      const curName = world.city.getDistrictName(m.targetX, m.targetY);
+      m.desc = `${rank}位/${racers.length + 1}台 — CP ${m.cpIndex + 1} / ${m.checkpoints.length}（${curName}）`;
+
+      if (pDist < m.radius) {
         sfx.pickup();
-        this.active.cpIndex++;
-        if (this.active.cpIndex >= this.active.checkpoints.length) {
-          this.complete(world);
+        m.cpIndex++;
+        if (m.cpIndex >= m.checkpoints.length) {
+          m.reward = rank === 1 ? 2400 : rank === 2 ? 1500 : 900;
+          this.releaseRacers(m);
+          this.complete(world, rank === 1 ? '🏆 1ST PLACE!' : `🏁 ${rank}位フィニッシュ!`);
         } else {
-          const next = this.active.checkpoints[this.active.cpIndex];
-          this.active.targetX = next.x;
-          this.active.targetY = next.y;
-          const distName = world.city.getDistrictName(next.x, next.y);
-          this.active.desc = `チェックポイント ${this.active.cpIndex + 1} / ${this.active.checkpoints.length}（${distName}）を通過しろ！`;
-          world.spawnFloatingText(px, py - 24, `CHECKPOINT ${this.active.cpIndex}!`, '#74ccf2');
+          const next = m.checkpoints[m.cpIndex];
+          m.targetX = next.x;
+          m.targetY = next.y;
+          world.spawnFloatingText(px, py - 24, `CHECKPOINT ${m.cpIndex}!`, '#74ccf2');
         }
       }
     } else if (this.active.type === 'hit') {
@@ -320,10 +361,19 @@ export class MissionManager {
     }
   }
 
-  complete(world) {
+  releaseRacers(m) {
+    if (!m || !m.racers) return;
+    for (const r of m.racers) {
+      r.missionTarget = false;
+      if (r.driver === 'racer') r.driver = 'traffic';
+    }
+  }
+
+  complete(world, prefix = 'MISSION PASSED!') {
     const reward = this.active.reward;
     const clearHeat =
       this.active.type === 'getaway' || this.active.type === 'heist' || this.active.type === 'survival';
+    this.releaseRacers(this.active);
     this.active = null;
     this.completedCount++;
     world.player.cash += reward;
@@ -335,11 +385,12 @@ export class MissionManager {
       world.save.saveFrom(world);
     }
     sfx.missionComplete();
-    world.showBanner(`MISSION PASSED! +$${reward}`, 3.0);
+    world.showBanner(`${prefix} +$${reward}`, 3.0);
     world.spawnFloatingText(world.player.x, world.player.y - 24, `+$${reward}`, '#6ef07c');
   }
 
   fail(world, reason = 'MISSION FAILED') {
+    this.releaseRacers(this.active);
     if (this.active && this.active.targets) {
       for (const t of this.active.targets) {
         t.role = 'ped';

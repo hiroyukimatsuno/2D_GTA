@@ -287,7 +287,7 @@ export class Renderer {
     }
 
     for (const sp of world.city.streetProps) {
-      if ((sp.type !== 'lamp' && sp.type !== 'hydrant') || !inView(sp.x, sp.y)) continue;
+      if (!inView(sp.x, sp.y)) continue;
       const g = this.worldToCamGround(sp.x, sp.y);
       renderList.push({ sortY: g.y, kind: 'prop', obj: sp, camPt: g });
     }
@@ -366,7 +366,7 @@ export class Renderer {
 
     for (const item of renderList) {
       if (item.kind === 'building') {
-        this.drawBuilding3D(ctx, item.obj, world.player);
+        this.drawBuilding3D(ctx, item.obj, world.player, world.timeOfDay);
       } else if (item.kind === 'landmark') {
         this.drawLandmark3D(ctx, item.obj, world.timeOfDay);
       } else if (item.kind === 'traffic_light') {
@@ -450,12 +450,41 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
 
-    // Objective arrow orbiting player
-    const obj = world.missions.getObjectivePos();
+    // Objective arrow orbiting player (Mission -> Turf War -> Custom GPS Waypoint Pin!)
+    const obj =
+      world.missions.getObjectivePos() ||
+      (world.turf && world.turf.getObjectivePos()) ||
+      (world.waypoint ? { x: world.waypoint.x, y: world.waypoint.y, color: '#38bdf8' } : null);
     if (obj && !world.player.dead) {
       const pCam = this.worldToCamGround(world.player.x, world.player.y);
       const tCam = this.worldToCamGround(obj.x, obj.y);
       this.drawObjectiveArrow(ctx, pCam.x, pCam.y, tCam.x, tCam.y, obj.color);
+    }
+
+    // Pulsing cyan ground beacon for custom GPS Waypoint Pin
+    if (world.waypoint && inView(world.waypoint.x, world.waypoint.y)) {
+      const wp = this.worldToCamGround(world.waypoint.x, world.waypoint.y);
+      const pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${0.65 + pulse * 0.35})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(wp.x, wp.y, 18 + pulse * 7, 10 + pulse * 4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      const pinTop = this.project3D(world.waypoint.x, world.waypoint.y, 38 + pulse * 6);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(wp.x, wp.y);
+      ctx.lineTo(pinTop.x, pinTop.y);
+      ctx.stroke();
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(pinTop.x, pinTop.y, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fffef7';
+      ctx.beginPath();
+      ctx.arc(pinTop.x, pinTop.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
@@ -470,7 +499,7 @@ export class Renderer {
   // True 4-Sided 3D Building Renderer with genuine top-wider-than-bottom 3D perspective
   // (roof is slightly closer to the camera than the ground, eliminating reverse-perspective!)
   // and upright 3/4 rooftop props that stay right-side-up even at 180° camera flip!
-  drawBuilding3D(ctx, b, player) {
+  drawBuilding3D(ctx, b, player, timeOfDay = 12) {
     const sp = b.sprite;
     const H = sp.facadeH;
 
@@ -585,6 +614,25 @@ export class Renderer {
       }
     }
 
+    // Soft additive neon signboard bloom at Sunset & Night on visible front storefronts!
+    const isDark = timeOfDay >= 17.0 || timeOfDay < 6.5;
+    if (isDark && b.sign && b.accentColor && !occluded) {
+      const frontMidX = (R3.x + R2.x) * 0.5;
+      const frontMidY = (R3.y + R2.y) * 0.5 + 12;
+      const bloomR = Math.min(82, b.w * 0.48);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.24;
+      const ng = ctx.createRadialGradient(frontMidX, frontMidY, 4, frontMidX, frontMidY, bloomR);
+      ng.addColorStop(0, b.accentColor);
+      ng.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(frontMidX, frontMidY, bloomR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     ctx.restore();
   }
 
@@ -597,7 +645,61 @@ export class Renderer {
   }
 
   drawStandingProp(ctx, sp, camPt, timeOfDay = 12) {
+    if (sp.type === 'bench') {
+      ctx.save();
+      ctx.translate(camPt.x, camPt.y);
+      if (sp.broken) {
+        // Splintered wooden bench slats lying scattered on pavement
+        ctx.rotate((sp.fallAngle || 0.4) - this.camYaw);
+        ctx.fillStyle = '#8c5a34';
+        ctx.fillRect(-14, -3, 12, 3.5);
+        ctx.fillStyle = '#c48652';
+        ctx.fillRect(2, -1, 13, 3.5);
+        ctx.fillRect(-6, 3, 11, 3);
+      } else {
+        ctx.fillStyle = 'rgba(28, 36, 62, 0.22)';
+        ctx.fillRect(-13, 0, 28, 7);
+        ctx.fillStyle = '#8c5a34';
+        ctx.fillRect(-13, -10, 26, 5);
+        ctx.fillStyle = '#c48652';
+        ctx.fillRect(-14, -5, 28, 5);
+        ctx.fillStyle = '#5c3c24';
+        ctx.fillRect(-12, 0, 3, 4);
+        ctx.fillRect(9, 0, 3, 4);
+      }
+      ctx.restore();
+      return;
+    }
+
     if (sp.type === 'hydrant') {
+      if (sp.broken) {
+        // Smashed hydrant base + tall animated 3D water geyser!
+        ctx.fillStyle = '#6e2824';
+        ctx.beginPath();
+        ctx.ellipse(camPt.x, camPt.y, 5, 3, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (sp.geyserTimer > 0) {
+          const h = 38 + Math.sin(this.time * 18 + sp.x) * 7;
+          const wg = ctx.createLinearGradient(camPt.x, camPt.y, camPt.x, camPt.y - h);
+          wg.addColorStop(0, 'rgba(147, 224, 255, 0.85)');
+          wg.addColorStop(0.7, 'rgba(224, 248, 255, 0.72)');
+          wg.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          ctx.fillStyle = wg;
+          ctx.beginPath();
+          ctx.moveTo(camPt.x - 3, camPt.y);
+          ctx.lineTo(camPt.x - 10, camPt.y - h);
+          ctx.lineTo(camPt.x + 10, camPt.y - h);
+          ctx.lineTo(camPt.x + 3, camPt.y);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(224, 248, 255, 0.75)';
+          ctx.beginPath();
+          ctx.ellipse(camPt.x, camPt.y - h + 4, 11, 5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        return;
+      }
+
       ctx.fillStyle = 'rgba(26, 36, 62, 0.25)';
       ctx.beginPath();
       ctx.ellipse(camPt.x + 2, camPt.y + 1, 5, 3, 0, 0, Math.PI * 2);
@@ -615,6 +717,25 @@ export class Renderer {
     }
 
     if (sp.type === 'lamp') {
+      if (sp.broken) {
+        // Knocked-down streetlamp pole lying flat on the asphalt
+        ctx.save();
+        ctx.translate(camPt.x, camPt.y);
+        ctx.rotate((sp.fallAngle || 0.7) - this.camYaw);
+        ctx.strokeStyle = '#475469';
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(26, 0);
+        ctx.stroke();
+        ctx.fillStyle = '#384354';
+        ctx.beginPath();
+        ctx.arc(27, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
       const isDark = timeOfDay >= 17.2 || timeOfDay < 6.5;
       const top = this.project3D(sp.x, sp.y, 28);
 
@@ -1169,8 +1290,36 @@ export class Renderer {
     for (let z = 10; z < st.totalHeight; z += 1.5) drawSlice(st.cabinLayer, z);
     drawSlice(st.roofLayer, st.totalHeight);
 
-    // Police lightbar on top of roof
-    if (!v.destroyed && v.isPolice) {
+    // Visual vehicle body damage (dents, scorch scuffs & cracked windshield when HP drops!)
+    const hpRatio = v.hp / Math.max(1, v.maxHp);
+    if (!v.destroyed && hpRatio < 0.72) {
+      const top = this.project3D(v.x, v.y, st.totalHeight + 0.5);
+      ctx.save();
+      ctx.translate(top.x, top.y);
+      ctx.rotate(drawAngle);
+      ctx.fillStyle = 'rgba(22, 26, 36, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(hl * 0.45, -hw * 0.25, 6, 3.5, 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      if (hpRatio < 0.45) {
+        // Cracked windshield lines & rear bumper dent
+        ctx.strokeStyle = 'rgba(240, 248, 255, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(4, -hw * 0.45);
+        ctx.lineTo(10, 1);
+        ctx.lineTo(6, hw * 0.35);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(20, 22, 30, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(-hl * 0.35, hw * 0.2, 5.5, 3, -0.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Emergency lightbar on Police, Ambulance & Firetruck roofs
+    if (!v.destroyed && (v.isPolice || v.isAmbulance || v.isFiretruck)) {
       const flash = Math.sin(v.sirenPhase) > 0;
       const top = this.project3D(v.x, v.y, st.totalHeight + 2);
       ctx.save();
@@ -1179,14 +1328,19 @@ export class Renderer {
       ctx.fillStyle = '#2c3547';
       roundRect(ctx, -4, -hw + 5, 8, v.width - 10, 2);
       ctx.fill();
-      ctx.fillStyle = v.sirenOn ? (flash ? '#ff5c6c' : '#7a2530') : '#a83c48';
+      const leftOn = v.isPolice ? '#ff5c6c' : '#ff4d4d';
+      const rightOn = v.isPolice ? '#56ccf2' : '#ff7b7b';
+      ctx.fillStyle = v.sirenOn ? (flash ? leftOn : '#7a2530') : '#a83c48';
       ctx.fillRect(-3, -hw + 6, 6, hw - 6.5);
-      ctx.fillStyle = v.sirenOn ? (!flash ? '#56ccf2' : '#1f506e') : '#3b82b8';
+      ctx.fillStyle = v.sirenOn ? (!flash ? rightOn : '#1f506e') : v.isPolice ? '#3b82b8' : '#a83c48';
       ctx.fillRect(-3, 0.5, 6, hw - 6.5);
 
       if (v.sirenOn) {
         const glow = ctx.createRadialGradient(0, flash ? -8 : 8, 2, 0, flash ? -8 : 8, 38);
-        glow.addColorStop(0, flash ? 'rgba(255, 92, 108, 0.45)' : 'rgba(86, 204, 242, 0.45)');
+        glow.addColorStop(
+          0,
+          flash || !v.isPolice ? 'rgba(255, 92, 108, 0.45)' : 'rgba(86, 204, 242, 0.45)'
+        );
         glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
@@ -1594,19 +1748,27 @@ export class Renderer {
     ctx.translate(x, y);
 
     if (role === 'target') {
-      ctx.strokeStyle = 'rgba(235, 87, 87, 0.72)';
-      ctx.lineWidth = 2;
+      const isBoss = !!(npcRef && npcRef.isBoss);
+      ctx.strokeStyle = isBoss ? 'rgba(247, 213, 96, 0.92)' : 'rgba(235, 87, 87, 0.72)';
+      ctx.lineWidth = isBoss ? 2.6 : 2;
       ctx.beginPath();
-      ctx.ellipse(0, 2, 14, 9, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 2, isBoss ? 18 : 14, isBoss ? 11 : 9, 0, 0, Math.PI * 2);
       ctx.stroke();
 
-      if (npcRef && npcRef.hp < npcRef.maxHp) {
-        roundRect(ctx, -14, -36, 28, 4.5, 2);
-        ctx.fillStyle = 'rgba(20, 26, 38, 0.75)';
+      if (npcRef && (isBoss || npcRef.hp < npcRef.maxHp)) {
+        const bw = isBoss ? 48 : 28;
+        roundRect(ctx, -bw / 2, isBoss ? -44 : -36, bw, isBoss ? 6 : 4.5, 2);
+        ctx.fillStyle = 'rgba(20, 26, 38, 0.8)';
         ctx.fill();
-        roundRect(ctx, -13, -35, 26 * Math.max(0, npcRef.hp / npcRef.maxHp), 2.5, 1.5);
-        ctx.fillStyle = '#f26d6d';
+        roundRect(ctx, -bw / 2 + 1, isBoss ? -43 : -35, (bw - 2) * Math.max(0, npcRef.hp / npcRef.maxHp), isBoss ? 4 : 2.5, 1.5);
+        ctx.fillStyle = isBoss ? '#f7d560' : '#f26d6d';
         ctx.fill();
+        if (isBoss && npcRef.bossName) {
+          ctx.fillStyle = '#fff5cc';
+          ctx.font = '800 9.5px "Hiragino Kaku Gothic ProN", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`★ ${npcRef.bossName}`, 0, -49);
+        }
       }
     }
 
@@ -1890,13 +2052,29 @@ export class Renderer {
 
     for (const d of world.city.doorways) {
       if (!inView(d.wx, d.wy)) continue;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = d.color;
-      ctx.globalAlpha = baseAlpha * 0.75;
+      ctx.globalAlpha = baseAlpha * 0.85;
       ctx.beginPath();
-      ctx.ellipse(d.wx, d.wy + 12, 26, 14, 0, 0, Math.PI * 2);
+      ctx.ellipse(d.wx, d.wy + 16, 26, 18, 0, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
     }
     ctx.globalAlpha = 1;
+
+    // Elongated wet asphalt neon shimmer pools in front of lit commercial buildings
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of world.city.buildings) {
+      if (!b.sign || !b.accentColor || !inView(b.x + b.w / 2, b.y + b.h)) continue;
+      ctx.fillStyle = b.accentColor;
+      ctx.globalAlpha = baseAlpha * 0.42;
+      ctx.beginPath();
+      ctx.ellipse(b.x + b.w * 0.5, b.y + b.h + 22, b.w * 0.34, 15, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
 
     for (const tl of world.city.trafficLights) {
       if (!inView(tl.x, tl.y)) continue;
@@ -2394,7 +2572,10 @@ export class Renderer {
       }
     }
 
-    const obj = world.missions.getObjectivePos();
+    const obj =
+      world.missions.getObjectivePos() ||
+      (world.turf && world.turf.getObjectivePos()) ||
+      (world.waypoint ? { x: world.waypoint.x, y: world.waypoint.y, color: '#38bdf8' } : null);
     if (obj) {
       let mx = (obj.x - px) * scale;
       let my = (obj.y - py) * scale;

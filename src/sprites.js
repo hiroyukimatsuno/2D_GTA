@@ -202,6 +202,28 @@ function bakeWallCanvas(w, facadeH, pal, b, variant) {
       ctx.textAlign = 'center';
       ctx.fillText(b.sign, w / 2, by + 10.2);
     }
+
+    // Vertical Japanese neon projecting signboard (袖看板) on multi-story commercial walls
+    if (facadeH >= 64 && w >= 96 && b.accentColor && (b.seed % 3 !== 0)) {
+      const sx = (b.seed % 2 === 0) ? 7 : w - 18;
+      const sy = 22;
+      const sh = Math.min(facadeH - gfH - 28, 36);
+      if (sh >= 18) {
+        ctx.fillStyle = 'rgba(22, 28, 52, 0.28)';
+        roundRect(ctx, sx + 1.5, sy + 2, 11, sh, 2.5);
+        ctx.fill();
+        ctx.fillStyle = b.accentColor;
+        roundRect(ctx, sx, sy, 11, sh, 2.5);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 250, 232, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.fillStyle = '#fffef7';
+        for (let ly = sy + 6; ly < sy + sh - 4; ly += 7) {
+          ctx.fillRect(sx + 3, ly, 5, 2.5);
+        }
+      }
+    }
   } else if (isBack && b.openN !== false) {
     // Rear service entrance door + cozy back-wall vents & planter!
     const doorW = 14;
@@ -555,9 +577,13 @@ export function getVehicleStack(typeKey, color, isPolice, isTaxi, destroyed) {
     van: [62, 32, 16],
     police: [55, 29, 13],
     swat: [62, 33, 17],
+    ambulance: [60, 31, 16],
+    firetruck: [66, 33, 17],
   }[typeKey] || [52, 28, 13];
-  const isBoxVan = typeKey === 'van' || typeKey === 'swat';
+  const isBoxVan = typeKey === 'van' || typeKey === 'swat' || typeKey === 'ambulance' || typeKey === 'firetruck';
   const isSwat = typeKey === 'swat';
+  const isAmbulance = typeKey === 'ambulance';
+  const isFiretruck = typeKey === 'firetruck';
 
   const len = dims[0];
   const wid = dims[1];
@@ -612,6 +638,16 @@ export function getVehicleStack(typeKey, color, isPolice, isTaxi, destroyed) {
         ctx.fillStyle = '#0f172a';
         roundRect(ctx, hl - 2.5, -hw + 1, 4, wid - 2, 2);
         ctx.fill();
+      } else if (isAmbulance) {
+        // Tokyo Fire Dept red stripe along white ambulance body
+        ctx.fillStyle = '#d93b3b';
+        ctx.fillRect(-hl + 4, -hw, len - 10, 3.0);
+        ctx.fillRect(-hl + 4, hw - 3.0, len - 10, 3.0);
+      } else if (isFiretruck) {
+        // White reflective stripe & silver pump panel on crimson firetruck
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillRect(-hl + 6, -hw, len - 14, 2.6);
+        ctx.fillRect(-hl + 6, hw - 2.6, len - 14, 2.6);
       } else if (isPolice) {
         ctx.fillStyle = '#dfe7f0';
         ctx.fillRect(-hl * 0.42, -hw, len * 0.48, wid);
@@ -713,6 +749,21 @@ export function getVehicleStack(typeKey, color, isPolice, isTaxi, destroyed) {
         roundRect(ctx, -4, -6, 8, 12, 2);
         ctx.fillStyle = '#fff3a1';
         ctx.fill();
+      }
+      if (isAmbulance) {
+        // Red medical cross emblem on ambulance roof
+        ctx.fillStyle = '#d93b3b';
+        ctx.fillRect(-10, -2.5, 12, 5);
+        ctx.fillRect(-6.5, -6, 5, 12);
+      }
+      if (isFiretruck) {
+        // Silver extendable rooftop ladder rails & rungs
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillRect(-hl + 6, -5.5, len - 18, 2.2);
+        ctx.fillRect(-hl + 6, 3.3, len - 18, 2.2);
+        for (let rx = -hl + 10; rx < hl - 14; rx += 6) {
+          ctx.fillRect(rx, -4.5, 1.8, 9);
+        }
       }
     }
 

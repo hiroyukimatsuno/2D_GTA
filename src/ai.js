@@ -15,7 +15,7 @@ export function driveTrafficAI(world, v, dt) {
       const diff = normalizeAngle(toRoad - v.angle);
       const steer = clamp(diff * 3.2, -1, 1);
       v.aiTargetAngle = Math.round(toRoad / (Math.PI / 2)) * (Math.PI / 2);
-      v.applyDriving(dt, v.speed < 95 ? 0.5 : 0.1, steer, Math.abs(diff) > 1.1 && v.speed > 90, this);
+      v.applyDriving(dt, v.speed < 95 ? 0.5 : 0.1, steer, Math.abs(diff) > 1.1 && v.speed > 90, world);
       return;
     }
   }
@@ -63,7 +63,7 @@ export function driveTrafficAI(world, v, dt) {
 
   // 2. Obey Red/Yellow Shinjuku Traffic Signals (except getaway/convoy mission targets!)
   if (!v.missionTarget && world.city.shouldStopForTrafficLight(v.x, v.y, v.angle)) {
-    v.applyDriving(dt, -0.35, 0, true, this);
+    v.applyDriving(dt, -0.35, 0, true, world);
     return;
   }
 
@@ -91,7 +91,7 @@ export function driveTrafficAI(world, v, dt) {
   }
 
   if (blockedByActor) {
-    v.applyDriving(dt, -0.35, 0, true, this);
+    v.applyDriving(dt, -0.35, 0, true, world);
     return;
   }
 
@@ -125,7 +125,7 @@ export function driveTrafficAI(world, v, dt) {
   const targetSpeed = approachingCorner ? 98 : v.missionTarget ? 245 : 185;
   const needBrake = approachingCorner && v.speed > 115;
   const throttle = needBrake ? -0.45 : v.speed < targetSpeed ? 0.58 : 0.1;
-  v.applyDriving(dt, throttle, steer, needBrake, this);
+  v.applyDriving(dt, throttle, steer, needBrake, world);
 }
 
 export function drivePoliceAI(world, v, dt) {
@@ -138,7 +138,7 @@ export function drivePoliceAI(world, v, dt) {
     const diff = normalizeAngle(desiredAngle - v.angle);
     const steer = clamp(diff * 2.2, -1, 1);
     const throttle = dToPlayer > 175 ? 0.88 : dToPlayer < 105 ? -0.25 : 0.28;
-    v.applyDriving(dt, throttle, steer, dToPlayer < 140, this);
+    v.applyDriving(dt, throttle, steer, dToPlayer < 140, world);
 
     if (dToPlayer < 440 && v.weaponCooldown <= 0 && !world.player.dead) {
       v.weaponCooldown = 1.15;
@@ -184,7 +184,7 @@ export function drivePoliceAI(world, v, dt) {
       const toRoad = Math.atan2(nearest.y - v.y, nearest.x - v.x);
       const diff = normalizeAngle(toRoad - v.angle);
       v.aiTargetAngle = Math.round(toRoad / (Math.PI / 2)) * (Math.PI / 2);
-      v.applyDriving(dt, v.speed < 130 ? 0.65 : 0.2, clamp(diff * 3.0, -1, 1), Math.abs(diff) > 1.1, this);
+      v.applyDriving(dt, v.speed < 130 ? 0.65 : 0.2, clamp(diff * 3.0, -1, 1), Math.abs(diff) > 1.1, world);
       return;
     }
   }
@@ -251,5 +251,155 @@ export function drivePoliceAI(world, v, dt) {
   const steer = clamp(diff * 2.7 + curbNudge, -1, 1);
   const turning = Math.abs(diff) > 0.7;
   const throttle = dToPlayer < 95 ? 0.25 : turning && v.speed > 190 ? -0.25 : 0.94;
-  v.applyDriving(dt, throttle, steer, Math.abs(diff) > 1.15 && v.speed > 175, this);
+  v.applyDriving(dt, throttle, steer, Math.abs(diff) > 1.15 && v.speed > 175, world);
+}
+
+// Shared road-grid navigation helper toward (goalX, goalY), routing cleanly through JR O-Guard underpasses!
+function steerRoadToward(world, v, dt, goalX, goalY, maxCruise = 0.88) {
+  if (!world.city.isRoad(v.x, v.y)) {
+    const nearest = world.city.findNearestRoadCenter(v.x, v.y, 6);
+    if (nearest) {
+      const toRoad = Math.atan2(nearest.y - v.y, nearest.x - v.x);
+      const diff = normalizeAngle(toRoad - v.angle);
+      v.aiTargetAngle = Math.round(toRoad / (Math.PI / 2)) * (Math.PI / 2);
+      v.applyDriving(dt, v.speed < 120 ? 0.6 : 0.15, clamp(diff * 3.0, -1, 1), Math.abs(diff) > 1.1, world);
+      return;
+    }
+  }
+
+  let gx = goalX;
+  let gy = goalY;
+  const viaductX = 24.5 * TILE_SIZE;
+  if ((v.x - viaductX) * (goalX - viaductX) < 0 && Math.abs(v.x - viaductX) > 36) {
+    const underpassYs = [12.5, 21.5, 36.5, 50.0, 61.5, 76.5].map((r) => r * TILE_SIZE);
+    let bestUy = underpassYs[0];
+    let bestScore = Infinity;
+    for (const uy of underpassYs) {
+      const sc = Math.abs(v.y - uy) + Math.abs(goalY - uy) * 0.6;
+      if (sc < bestScore) {
+        bestScore = sc;
+        bestUy = uy;
+      }
+    }
+    gx = viaductX;
+    gy = bestUy;
+  }
+
+  const directAngle = Math.atan2(gy - v.y, gx - v.x);
+  v.aiTurnCooldown -= dt;
+  const curDir = Math.round(v.aiTargetAngle / (Math.PI / 2)) * (Math.PI / 2);
+  const aheadRoad = world.city.isRoad(v.x + Math.cos(curDir) * 56, v.y + Math.sin(curDir) * 56);
+  if (!aheadRoad || v.aiTurnCooldown <= 0) {
+    const dirs = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    let bestDir = curDir;
+    let bestAlign = -Infinity;
+    for (const cand of dirs) {
+      if (aheadRoad && Math.cos(cand - curDir) < -0.5) continue;
+      if (
+        world.city.isRoad(v.x + Math.cos(cand) * 48, v.y + Math.sin(cand) * 48) &&
+        world.city.isRoad(v.x + Math.cos(cand) * 88, v.y + Math.sin(cand) * 88)
+      ) {
+        const align = Math.cos(cand - directAngle);
+        if (align > bestAlign) {
+          bestAlign = align;
+          bestDir = cand;
+        }
+      }
+    }
+    v.aiTargetAngle = bestDir;
+    v.aiTurnCooldown = 0.55;
+  }
+
+  const diff = normalizeAngle(v.aiTargetAngle - v.angle);
+  const lRoad = world.city.isRoad(v.x + Math.cos(v.angle - Math.PI / 2) * 20, v.y + Math.sin(v.angle - Math.PI / 2) * 20);
+  const rRoad = world.city.isRoad(v.x + Math.cos(v.angle + Math.PI / 2) * 20, v.y + Math.sin(v.angle + Math.PI / 2) * 20);
+  let curbNudge = 0;
+  if (!lRoad && rRoad) curbNudge = 0.35;
+  else if (!rRoad && lRoad) curbNudge = -0.35;
+
+  const steer = clamp(diff * 2.8 + curbNudge, -1, 1);
+  const turning = Math.abs(diff) > 0.65;
+  const throttle = turning && v.speed > 180 ? -0.25 : maxCruise;
+  v.applyDriving(dt, throttle, steer, Math.abs(diff) > 1.1 && v.speed > 170, world);
+}
+
+// Competitive AI Rival Racer for Greater Shinjuku Street Race
+export function driveRivalRaceAI(world, v, dt) {
+  const m = world.missions.active;
+  if (!m || m.type !== 'race' || v.racerLapDone) {
+    v.driver = 'traffic';
+    return;
+  }
+  const cp = m.checkpoints[v.racerCp];
+  if (!cp) {
+    v.racerLapDone = true;
+    v.driver = 'traffic';
+    return;
+  }
+
+  if (dist(v.x, v.y, cp.x, cp.y) < 92) {
+    v.racerCp++;
+    if (v.racerCp >= m.checkpoints.length) {
+      v.racerLapDone = true;
+      v.driver = 'traffic';
+      return;
+    }
+  }
+  const target = m.checkpoints[v.racerCp];
+  steerRoadToward(world, v, dt, target.x, target.y, 0.86);
+}
+
+// Tokyo Fire Dept Ambulance & Firetruck Emergency Response AI
+export function driveEmergencyAI(world, v, dt) {
+  v.sirenOn = true;
+  const t = v.emergencyTarget;
+  if (!t) {
+    v.sirenOn = false;
+    v.driver = 'traffic';
+    return;
+  }
+
+  const d = dist(v.x, v.y, t.x, t.y);
+  if (d < 115) {
+    v.applyDriving(dt, -0.3, 0, true, world);
+    v.emergencyTimer += dt;
+
+    if (v.isFiretruck) {
+      v.sprayTimer -= dt;
+      if (v.sprayTimer <= 0) {
+        v.sprayTimer = 0.04;
+        const ang = Math.atan2(t.y - v.y, t.x - v.x) + (Math.random() - 0.5) * 0.14;
+        world.spawnParticle(
+          v.x + Math.cos(ang) * 20,
+          v.y + Math.sin(ang) * 20,
+          Math.cos(ang) * 280,
+          Math.sin(ang) * 280,
+          '#bae6fd',
+          6 + Math.random() * 4,
+          0.42,
+          'puff'
+        );
+      }
+    } else if (v.isAmbulance) {
+      v.sprayTimer -= dt;
+      if (v.sprayTimer <= 0) {
+        v.sprayTimer = 0.28;
+        world.spawnParticle(t.x + (Math.random() - 0.5) * 16, t.y + (Math.random() - 0.5) * 16, 0, -28, '#6ef07c', 5, 0.45, 'dot');
+      }
+      if (!world.player.dead && world.player.hp < world.player.maxHp && dist(world.player.x, world.player.y, v.x, v.y) < 105 && !v._healedPlayer) {
+        v._healedPlayer = true;
+        world.player.hp = Math.min(world.player.maxHp, world.player.hp + 20);
+        world.spawnFloatingText(world.player.x, world.player.y - 22, '+20 救急手当', '#6ef07c');
+      }
+    }
+
+    if (v.emergencyTimer >= 4.5) {
+      v.sirenOn = false;
+      v.emergencyTarget = null;
+      v.driver = 'traffic';
+    }
+    return;
+  }
+
+  steerRoadToward(world, v, dt, t.x, t.y, 0.84);
 }

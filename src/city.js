@@ -202,7 +202,7 @@ export class City {
       }
     }
 
-    // Streetlamps, Golden Gai Red Lanterns, Hydrants & Park Benches
+    // Streetlamps, Golden Gai Red Lanterns, Hydrants & Park Benches (all destructible!)
     for (let r = 6; r < this.rows - 6; r += 6) {
       for (let c = 6; c < this.cols - 6; c += 6) {
         if (this.grid[r][c] === TILE.SIDEWALK) {
@@ -213,19 +213,21 @@ export class City {
             x: (c + 0.5) * TILE_SIZE,
             y: (r + 0.5) * TILE_SIZE,
             lantern: isKabukiOrGai || isKorea,
+            broken: false,
+            fallAngle: 0,
           });
         }
       }
     }
     // Extra dense red lanterns in Golden Gai
     for (const [lx, ly] of [[52.2, 31.5], [54.2, 31.5], [52.2, 35.5], [54.2, 35.5], [38.2, 42.5], [40.8, 42.5]]) {
-      this.streetProps.push({ type: 'lamp', x: lx * TILE_SIZE, y: ly * TILE_SIZE, lantern: true });
+      this.streetProps.push({ type: 'lamp', x: lx * TILE_SIZE, y: ly * TILE_SIZE, lantern: true, broken: false, fallAngle: 0 });
     }
     for (const [hx, hy] of [[34.5, 48.3], [41.5, 36.5], [47.5, 43.5], [13.5, 48.5], [44.5, 59.5], [37.5, 20.5]]) {
-      this.streetProps.push({ type: 'hydrant', x: hx * TILE_SIZE, y: hy * TILE_SIZE });
+      this.streetProps.push({ type: 'hydrant', x: hx * TILE_SIZE, y: hy * TILE_SIZE, broken: false, geyserTimer: 0 });
     }
     for (const [bx, by] of [[30.5, 15.2], [36.5, 29.5], [36.5, 34.5], [36.5, 56.5], [11.5, 45.5], [65.5, 58.5], [9.5, 65.5]]) {
-      this.streetProps.push({ type: 'bench', x: bx * TILE_SIZE, y: by * TILE_SIZE });
+      this.streetProps.push({ type: 'bench', x: bx * TILE_SIZE, y: by * TILE_SIZE, broken: false, fallAngle: 0 });
     }
 
     // 10. Payphones, Off-Street Pay 'n' Spray Bays, Outdoor Quick-Shops & Grand Shinjuku Race Circuit!
@@ -516,23 +518,7 @@ export class City {
       }
     }
 
-    // Standing 3/4 wooden benches
-    for (const sp of this.streetProps) {
-      if (sp.type === 'bench') {
-        ctx.save();
-        ctx.translate(sp.x, sp.y);
-        ctx.fillStyle = 'rgba(28, 36, 62, 0.22)';
-        ctx.fillRect(-13, 0, 28, 7);
-        ctx.fillStyle = '#8c5a34';
-        ctx.fillRect(-13, -10, 26, 5);
-        ctx.fillStyle = '#c48652';
-        ctx.fillRect(-14, -5, 28, 5);
-        ctx.fillStyle = '#5c3c24';
-        ctx.fillRect(-12, 0, 3, 4);
-        ctx.fillRect(9, 0, 3, 4);
-        ctx.restore();
-      }
-    }
+    // Benches are rendered live as destructible depth-sorted 3/4 props in renderer.js
   }
 
   getTileAt(x, y) {
