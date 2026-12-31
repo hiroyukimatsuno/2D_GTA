@@ -74,6 +74,7 @@ class GameWorld {
     this.mouse = { x: window.innerWidth / 2, y: window.innerHeight / 2, down: false, rightDown: false, activeTimer: 0 };
     this.controlMode = localStorage.getItem('metro_crime_mode') || 'kbm';
     if (!['kbm', 'kb', 'pad'].includes(this.controlMode)) this.controlMode = 'kbm';
+    this.simpleDrive = localStorage.getItem('kabukicho97_simple_drive') === '1';
 
     this.cacheHudElements();
     this.bindEvents();
@@ -126,6 +127,7 @@ class GameWorld {
       wheelSlots: Array.from(document.querySelectorAll('.wheel-slot')),
       minimapFrame: document.getElementById('minimap-frame'),
       cycleModeBtn: document.getElementById('cycle-mode-btn'),
+      driveModeBtn: document.getElementById('toggle-drive-btn'),
       radioBtn: document.getElementById('radio-pill'),
       modeBtns: Array.from(document.querySelectorAll('.mode-btn')),
       padStatusNote: document.getElementById('pad-status-note'),
@@ -362,6 +364,21 @@ class GameWorld {
       this.hud.closeControlsBtn.addEventListener('click', (e) => {
         e.currentTarget.blur();
         this.hud.controlsPanel.classList.add('hidden');
+      });
+    }
+    if (this.hud.driveModeBtn) {
+      this.hud.driveModeBtn.textContent = this.simpleDrive ? '🚗 シンプル運転' : '🚗 本格運転';
+      this.hud.driveModeBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        this.simpleDrive = !this.simpleDrive;
+        localStorage.setItem('kabukicho97_simple_drive', this.simpleDrive ? '1' : '0');
+        this.hud.driveModeBtn.textContent = this.simpleDrive ? '🚗 シンプル運転' : '🚗 本格運転';
+        if (this.started) {
+          this.showBanner(
+            this.simpleDrive ? '🚗 シンプル運転 ON（押した方向に曲がる）' : '🚗 本格ハンドル運転 ON',
+            1.8
+          );
+        }
       });
     }
     this.hud.wheelSlots.forEach((btn) => {
@@ -1302,13 +1319,41 @@ class GameWorld {
       (this.controlMode === 'kb' && (space || this.keys.has('Enter')));
 
     if (p.vehicle) {
-      const kbThrottle = (up ? 1 : 0) - (down ? 1 : 0);
-      const kbSteer = (right ? 1 : 0) - (left ? 1 : 0);
-      const touchThrottle = this.touch.enabled && Math.abs(this.touch.moveY) > 0.1 ? -this.touch.moveY : 0;
-      const touchSteer = this.touch.enabled && Math.abs(this.touch.moveX) > 0.1 ? this.touch.moveX : 0;
-      const throttle =
-        usePad && Math.abs(gp.throttle) > 0.05 ? gp.throttle : touchThrottle !== 0 ? touchThrottle : kbThrottle;
-      const steer = usePad && Math.abs(gp.steer) > 0.05 ? gp.steer : touchSteer !== 0 ? touchSteer : kbSteer;
+      const useSimple = this.simpleDrive || (this.touch.enabled && Math.hypot(this.touch.moveX, this.touch.moveY) > 0.12);
+      let throttle = 0;
+      let steer = 0;
+      if (useSimple) {
+        let ix = (right ? 1 : 0) - (left ? 1 : 0);
+        let iy = (down ? 1 : 0) - (up ? 1 : 0);
+        if (usePad && Math.hypot(gp.moveX, gp.moveY) > 0.08) {
+          ix = gp.moveX;
+          iy = gp.moveY;
+        } else if (this.touch.enabled && Math.hypot(this.touch.moveX, this.touch.moveY) > 0.08) {
+          ix = this.touch.moveX;
+          iy = this.touch.moveY;
+        }
+        const cy = Math.cos(this.renderer.camYaw);
+        const sy = Math.sin(this.renderer.camYaw);
+        const wx = ix * cy - iy * sy;
+        const wy = ix * sy + iy * cy;
+        const mag = Math.min(1, Math.hypot(wx, wy));
+        if (mag > 0.1) {
+          const desired = Math.atan2(wy, wx);
+          const diff = normalizeAngle(desired - p.vehicle.angle);
+          if (Math.abs(diff) > 2.4 && p.vehicle.speed < 85 && !p.vehicle.isHeli) {
+            throttle = -0.65 * mag;
+            steer = -Math.sign(diff) * 0.55;
+          } else {
+            throttle = mag;
+            steer = clamp(diff * 2.5, -1, 1);
+          }
+        }
+      } else {
+        const kbThrottle = (up ? 1 : 0) - (down ? 1 : 0);
+        const kbSteer = (right ? 1 : 0) - (left ? 1 : 0);
+        throttle = usePad && Math.abs(gp.throttle) > 0.05 ? gp.throttle : kbThrottle;
+        steer = usePad && Math.abs(gp.steer) > 0.05 ? gp.steer : kbSteer;
+      }
       const handbrake = space || (usePad && gp.handbrake) || (this.touch.enabled && this.touch.handbrake);
       const nitro = (shift || (usePad && gp.sprint) || (this.touch.enabled && this.touch.sprint)) && this.save.unlockedNitro;
 

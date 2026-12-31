@@ -1,6 +1,7 @@
 __pycache__/
 *.py
 README.md
+LICENSE
 wrangler.jsonc
 tests/
 .git/
