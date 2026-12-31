@@ -14,6 +14,7 @@ import { TouchController } from './hud.js';
 import { DialogueManager } from './dialogue.js';
 import { StatsManager } from './stats.js';
 import { GarageUI, applyVehicleUpgrades } from './garage_ui.js';
+import { OnboardingGuide } from './onboarding.js';
 import { sfx } from './audio.js';
 import { radio } from './radio.js';
 
@@ -30,6 +31,7 @@ class GameWorld {
     this.dialogue = new DialogueManager();
     this.stats = new StatsManager();
     this.garageUI = new GarageUI(this);
+    this.onboarding = new OnboardingGuide(this);
     this.waypoint = null;
     this.ridingTrain = false;
     this.roadblocks = [];
@@ -116,6 +118,10 @@ class GameWorld {
       touchBtn: document.getElementById('toggle-touch-btn'),
       statsBtn: document.getElementById('toggle-stats-btn'),
       wheelBtn: document.getElementById('toggle-wheel-btn'),
+      quickMapBtn: document.getElementById('quick-map-btn'),
+      helpBtn: document.getElementById('toggle-help-btn'),
+      closeControlsBtn: document.getElementById('close-controls-btn'),
+      controlsPanel: document.getElementById('controls-panel'),
       weaponWheelOverlay: document.getElementById('weapon-wheel-overlay'),
       wheelSlots: Array.from(document.querySelectorAll('.wheel-slot')),
       minimapFrame: document.getElementById('minimap-frame'),
@@ -292,7 +298,7 @@ class GameWorld {
       e.currentTarget.blur();
       const muted = sfx.toggleMute();
       radio.setMuted(muted);
-      this.hud.audioBtn.textContent = muted ? '🔇' : '🔊';
+      this.hud.audioBtn.textContent = muted ? '🔇 消音' : '🔊 音';
     });
     if (this.hud.radioBtn) {
       this.hud.radioBtn.addEventListener('click', (e) => {
@@ -338,6 +344,24 @@ class GameWorld {
       this.hud.wheelBtn.addEventListener('click', (e) => {
         e.currentTarget.blur();
         if (this.started) this.toggleWeaponWheel();
+      });
+    }
+    if (this.hud.quickMapBtn) {
+      this.hud.quickMapBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        if (this.started) this.worldMap.toggle();
+      });
+    }
+    if (this.hud.helpBtn && this.hud.controlsPanel) {
+      this.hud.helpBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        this.hud.controlsPanel.classList.toggle('hidden');
+      });
+    }
+    if (this.hud.closeControlsBtn && this.hud.controlsPanel) {
+      this.hud.closeControlsBtn.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        this.hud.controlsPanel.classList.add('hidden');
       });
     }
     this.hud.wheelSlots.forEach((btn) => {
@@ -486,7 +510,8 @@ class GameWorld {
       if (this.hud.radioBtn) this.hud.radioBtn.textContent = `📻 ${st.name}`;
     }
     this.hud.titleOverlay.classList.add('hidden');
-    this.showBanner('新宿・歌舞伎町へようこそ', 2.5);
+    this.onboarding.syncUI();
+    this.showBanner('新宿・歌舞伎町へようこそ', 2.2);
   }
 
   populateWorld() {
@@ -1151,6 +1176,7 @@ class GameWorld {
     this.updatePoliceSystem(dt);
     this.missions.update(dt, this);
     this.turf.update(dt, this);
+    this.onboarding.update();
     this.stats.update(dt, this, dist(prevPX, prevPY, this.player.x, this.player.y));
     this.updateEffects(dt);
     radio.update(dt, this.started);
@@ -2054,15 +2080,13 @@ class GameWorld {
             : `[E] ${nearPhone.ph.label}でミッションを受ける`;
       } else if (nearCar) {
         hint = this.controlMode === 'pad' ? `[△/Y] ${nearCar.name} に乗る` : `[E] / [F] ${nearCar.name} に乗る`;
-      } else if (!this.missions.active) {
+      } else if (!this.missions.active && this.onboarding.done) {
         if (this.turf.canChallengeSecretBoss(this)) {
           hint = '[G] 👑 隠しボス「新宿の影・真宮 零」に挑む！';
         } else {
           const turfZone = this.turf.canStartAt(p.x, p.y, this);
           if (turfZone) {
-            hint = `[G] ${turfZone.gang}に縄張り抗争 / [Tab] 全体マップ / [R] 武器ホイール / [P] 実績`;
-          } else {
-            hint = '[M] ミッション / [Tab] 全体マップ / [R] 武器ホイール / [P] 統計＆実績';
+            hint = `[G] ${turfZone.gang}に縄張り抗争を仕掛ける`;
           }
         }
       }

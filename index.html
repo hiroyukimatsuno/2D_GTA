@@ -54,8 +54,15 @@
       </div>
     </div>
 
-    <!-- Top-center: Mission status / Announcements -->
+    <!-- Top-center: Mission status / Onboarding Guide / Announcements -->
     <div id="hud-top-center">
+      <div id="onboarding-guide" class="hidden">
+        <div class="onboarding-row">
+          <span id="onboarding-step">🔰 はじめてガイド</span>
+          <button id="onboarding-skip" class="onboarding-skip-btn">スキップ</button>
+        </div>
+        <div id="onboarding-text">すぐ左の車かバイクに近づいて [E] で乗ってみよう</div>
+      </div>
       <div id="mission-panel" class="hidden">
         <div id="mission-title">MISSION</div>
         <div id="mission-desc">Go to the marked zone</div>
@@ -81,42 +88,44 @@
       <button id="radio-pill" title="Bキーでラジオ局切替" style="pointer-events:auto;width:fit-content;background:rgba(22,29,42,0.75);backdrop-filter:blur(6px);color:#f7ebd0;border:1px solid rgba(242,224,174,0.5);border-radius:10px;padding:5px 12px;font-size:11px;font-weight:700;cursor:pointer;">📻 RADIO OFF (B)</button>
     </div>
 
-    <!-- Bottom-right: Controls legend & utility buttons -->
+    <!-- Bottom-right: Compact Japanese Quick Bar + Collapsible Controls Drawer -->
     <div id="hud-bottom-right">
-      <div id="controls-panel">
+      <div id="controls-panel" class="hidden">
         <div class="ctrl-title">
-          <span>CONTROLS <button id="cycle-mode-btn" title="操作モード切替">⌨+🖱</button></span>
-          <span style="display:flex;gap:4px;">
-            <button id="toggle-stats-btn" title="統計・実績画面 (P)">🏆</button>
-            <button id="toggle-wheel-btn" title="武器ホイール (R)">🎡</button>
-            <button id="toggle-touch-btn" title="スマホ用タッチUI表示切替">📱</button>
-            <button id="toggle-audio" title="Mute/Unmute">🔊</button>
-          </span>
+          <span>操作一覧 <button id="cycle-mode-btn" title="操作モード切替">⌨+🖱</button></span>
+          <button id="close-controls-btn" title="閉じる">✕</button>
         </div>
         <div id="ctrl-grid" class="ctrl-grid">
           <span><kbd>WASD</kbd> 移動 / 運転</span>
-          <span><kbd>E</kbd>/<kbd>F</kbd> 車の乗り降り</span>
+          <span><kbd>E</kbd> 乗る・入る・話す</span>
           <span><kbd>左クリック</kbd> 射撃</span>
           <span><kbd>Space</kbd> ドリフト / ブレーキ</span>
-          <span><kbd>1-5</kbd> 武器切替（5:RPG）</span>
-          <span><kbd>T</kbd> 時間スキップ</span>
-          <span><kbd>Q</kbd>/<kbd>C</kbd> カメラ回転</span>
-          <span><kbd>V</kbd> カメラ180°反転</span>
+          <span><kbd>Shift</kbd> 走る / ニトロ</span>
+          <span><kbd>Tab</kbd> 全体マップ</span>
+          <span><kbd>R</kbd> 武器ホイール</span>
+          <span><kbd>Q</kbd>/<kbd>C</kbd>/<kbd>V</kbd> カメラ回転</span>
         </div>
+      </div>
+      <div id="quick-bar">
+        <button id="quick-map-btn" class="quick-btn" title="大新宿全体マップ (Tab)">🗺 マップ</button>
+        <button id="toggle-wheel-btn" class="quick-btn" title="武器ホイール (R)">🔫 武器</button>
+        <button id="toggle-stats-btn" class="quick-btn" title="統計・実績 (P)">🏆 実績</button>
+        <button id="toggle-touch-btn" class="quick-btn" title="スマホ用タッチUI切替">📱 タッチ</button>
+        <button id="toggle-audio" class="quick-btn" title="音ON/OFF">🔊 音</button>
+        <button id="toggle-help-btn" class="quick-btn accent" title="操作一覧を表示">？ 操作</button>
       </div>
     </div>
 
     <!-- Start / Title Screen -->
     <div id="title-overlay">
       <div class="title-card">
-        <div class="title-eyebrow">GREATER SHINJUKU 3/4 OPEN-WORLD SANDBOX</div>
+        <div class="title-eyebrow">SHINJUKU OPEN-WORLD 2D GTA</div>
         <h1 class="title-logo">KABUKICHO <span>'97</span></h1>
-        <p class="title-sub">歌舞伎町から新大久保・新宿東口アルタ・大ガード・西新宿都庁街・新宿御苑まで。<br>店に入り、アジトを買い、バイクや車で雨とネオンの新宿を駆け抜けろ！</p>
-        <div class="title-features">
-          <span>🏙 大新宿5大エリア＆山手線</span>
-          <span>🏍 バイク・戦車・ヘリ・ニトロ</span>
-          <span>🏦 5種の店舗内装＆アジト購入</span>
-          <span>🌧 雨天ドリフト＆★5警察ヘリ</span>
+        <p class="title-sub">新宿・歌舞伎町から都庁・新宿御苑までを自由に駆け巡るアクションゲーム。</p>
+        <div class="title-howto">
+          <div><strong>① 移動＆運転：</strong><kbd>WASD</kbd> で歩き、車やバイクに近づいて <kbd>E</kbd> で乗る</div>
+          <div><strong>② 店＆改造：</strong>光るドアで <kbd>E</kbd> 入店、ガレージで塗装・強化</div>
+          <div><strong>③ 仕事＆抗争：</strong><kbd>M</kbd> や <kbd>📞 仕事</kbd> でミッション、<kbd>Tab</kbd> で全体マップ</div>
         </div>
         <div class="mode-picker">
           <div class="mode-picker-label">操作モードを選択</div>

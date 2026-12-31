@@ -456,15 +456,21 @@ export class Renderer {
     }
     ctx.globalAlpha = 1;
 
-    // Objective arrow orbiting player (Mission -> Turf War -> Custom GPS Waypoint Pin!)
+    // Objective arrow orbiting player (Mission -> Turf War -> GPS Waypoint -> First-Play Guide!)
     const obj =
       world.missions.getObjectivePos() ||
       (world.turf && world.turf.getObjectivePos()) ||
-      (world.waypoint ? { x: world.waypoint.x, y: world.waypoint.y, color: '#38bdf8' } : null);
+      (world.waypoint ? { x: world.waypoint.x, y: world.waypoint.y, color: '#38bdf8' } : null) ||
+      (world.onboarding && world.onboarding.getGuideTarget());
     if (obj && !world.player.dead) {
       const pCam = this.worldToCamGround(world.player.x, world.player.y);
       const tCam = this.worldToCamGround(obj.x, obj.y);
       this.drawObjectiveArrow(ctx, pCam.x, pCam.y, tCam.x, tCam.y, obj.color);
+    }
+
+    // In-World Floating [E] Action Callout directly over the nearest interactable target!
+    if (world.started && !world.player.dead && !world.ridingTrain) {
+      this.drawWorldInteractCallout(ctx, world);
     }
 
     // Pulsing cyan ground beacon for custom GPS Waypoint Pin
@@ -1224,10 +1230,10 @@ export class Renderer {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.font = '800 10px "Trebuchet MS", sans-serif';
+    ctx.font = '800 10px "Hiragino Kaku Gothic ProN", "Trebuchet MS", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1f2636';
-    const sym = p.type === 'cash' ? '$' : p.type === 'medkit' ? '+' : p.type === 'armor' ? 'A' : 'W';
+    const sym = p.type === 'cash' ? '$' : p.type === 'medkit' ? '♥' : p.type === 'armor' ? '🛡' : '弾';
     ctx.fillText(sym, 0, 3.6);
     ctx.restore();
   }
@@ -2145,14 +2151,14 @@ export class Renderer {
       ctx.textAlign = 'center';
       const shortName =
         d.id === 'donki'
-          ? 'ENTER ドンキ'
+          ? '🚪 ドンキ入店'
           : d.id === 'bank'
-          ? 'ENTER 新宿銀行'
+          ? '🚪 新宿銀行'
           : d.id === 'ramen_bar'
-          ? 'ENTER BAR琥珀'
+          ? '🚪 BAR琥珀'
           : d.id === 'safehouse'
-          ? 'ENTER アジト'
-          : 'ENTER 裏カジノ';
+          ? '🚪 アジト'
+          : '🚪 裏カジノ';
       ctx.fillText(shortName, 0, 23.5);
       ctx.restore();
     }
@@ -2256,15 +2262,17 @@ export class Renderer {
 
       ctx.save();
       ctx.translate(ph.x, ph.y);
-      ctx.rotate(this.camYaw); // keep 'M' upright at any camera angle!
+      ctx.rotate(this.camYaw);
       ctx.fillStyle = '#f5d26b';
-      ctx.beginPath();
-      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      roundRect(ctx, -24, -10, 48, 20, 10);
       ctx.fill();
-      ctx.fillStyle = '#242c3d';
-      ctx.font = '800 10px "Trebuchet MS", sans-serif';
+      ctx.strokeStyle = '#242c3d';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#1c2433';
+      ctx.font = '900 9.5px "Hiragino Kaku Gothic ProN", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('M', 0, 3.5);
+      ctx.fillText('📞 仕事', 0, 3.5);
       ctx.restore();
     }
   }
@@ -2287,11 +2295,11 @@ export class Renderer {
       ctx.translate(g.x, g.y);
       ctx.rotate(this.camYaw);
       ctx.fillStyle = '#fffef7';
-      ctx.font = '800 10px "Trebuchet MS", sans-serif';
+      ctx.font = '800 9.5px "Hiragino Kaku Gothic ProN", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText("PAY 'N' SPRAY", 0, -3);
+      ctx.fillText('🔧 修理・改造', 0, -2);
       ctx.fillStyle = '#8ae0ff';
-      ctx.fillText(`$${g.cost}`, 0, 10);
+      ctx.fillText(`$${g.cost}〜`, 0, 10);
       ctx.restore();
     }
 
@@ -2308,13 +2316,80 @@ export class Renderer {
       ctx.translate(s.x, s.y);
       ctx.rotate(this.camYaw);
       ctx.fillStyle = '#fffef7';
-      ctx.font = '800 10px "Trebuchet MS", sans-serif';
+      ctx.font = '800 9.5px "Hiragino Kaku Gothic ProN", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('SHOP', 0, -2);
+      ctx.fillText('🛍 補給', 0, -2);
       ctx.fillStyle = '#f7d560';
       ctx.fillText(`$${s.cost}`, 0, 10);
       ctx.restore();
     }
+  }
+
+  // Floating [E] / [△] Action Bubble directly above nearby Vehicle, Doorway, Payphone, Station, or Garage!
+  drawWorldInteractCallout(ctx, world) {
+    const p = world.player;
+    const key = world.controlMode === 'pad' ? '△' : 'E';
+    let target = null;
+
+    if (p.vehicle && !p.vehicle.destroyed && p.vehicle.speed < 70 && !p.vehicle.isTank && !p.vehicle.isHeli) {
+      const g = world.city.garages.find((gg) => Math.hypot(p.x - gg.x, p.y - gg.y) < gg.radius + 14);
+      const box = world.city.safehouseGarageBox;
+      const inOwn = world.save.ownedSafehouse && Math.hypot(p.x - box.x, p.y - box.y) < box.radius + 16;
+      if (g || inOwn) {
+        target = { x: p.x, y: p.y, z: 36, label: `[${key}] 🔧 修理・カスタム`, color: '#74ccf2' };
+      }
+    } else if (!p.vehicle) {
+      const st = world.city.trainStations.find((s) => Math.hypot(p.x - s.x, p.y - s.y) < 52);
+      const door = world.city.doorways.find((d) => Math.hypot(p.x - d.wx, p.y - d.wy) < 46);
+      const ph = !world.missions.active
+        ? world.city.payphones.find((pp) => Math.hypot(p.x - pp.x, p.y - pp.y) < 44)
+        : null;
+      const car = world.vehicles.find(
+        (v) => world.isBoardable(v) && Math.hypot(p.x - v.x, p.y - v.y) < 72
+      );
+
+      if (st) {
+        target = { x: st.x, y: st.y, z: 34, label: `[${key}] 🚃 ${st.name}から乗車`, color: '#8ce954' };
+      } else if (door) {
+        target = { x: door.wx, y: door.wy, z: 34, label: `[${key}] ${door.label}に入る`, color: door.color };
+      } else if (ph) {
+        target = { x: ph.x, y: ph.y, z: 34, label: `[${key}] 📞 仕事を受ける`, color: '#f7d560' };
+      } else if (car) {
+        target = { x: car.x, y: car.y, z: 34, label: `[${key}] ${car.name} に乗る`, color: '#fff5cc' };
+      }
+    }
+
+    if (!target) return;
+    const bob = Math.sin(this.time * 5.5) * 2.5;
+    const pt = this.project3D(target.x, target.y, target.z + bob);
+    ctx.save();
+    ctx.font = '800 11px "Hiragino Kaku Gothic ProN", sans-serif';
+    const tw = ctx.measureText(target.label).width;
+    const pw = tw + 18;
+    const ph = 22;
+    const x = pt.x - pw / 2;
+    const y = pt.y - ph - 6;
+
+    ctx.fillStyle = 'rgba(16, 22, 34, 0.9)';
+    roundRect(ctx, x, y, pw, ph, 8);
+    ctx.fill();
+    ctx.strokeStyle = target.color;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Small downward pointer triangle
+    ctx.fillStyle = target.color;
+    ctx.beginPath();
+    ctx.moveTo(pt.x - 4, y + ph);
+    ctx.lineTo(pt.x + 4, y + ph);
+    ctx.lineTo(pt.x, y + ph + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fffef7';
+    ctx.textAlign = 'center';
+    ctx.fillText(target.label, pt.x, y + 15);
+    ctx.restore();
   }
 
 

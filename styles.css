@@ -355,6 +355,111 @@ html, body {
   bottom: 18px;
   right: 18px;
   pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+#quick-bar {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.quick-btn {
+  background: rgba(22, 29, 42, 0.78);
+  backdrop-filter: blur(6px);
+  color: #f7ebd0;
+  border: 1px solid rgba(242, 224, 174, 0.45);
+  border-radius: 9px;
+  padding: 5px 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.quick-btn:hover {
+  background: rgba(242, 224, 174, 0.22);
+  border-color: rgba(242, 224, 174, 0.8);
+}
+
+.quick-btn.accent {
+  background: rgba(245, 223, 154, 0.2);
+  border-color: rgba(245, 223, 154, 0.75);
+  color: #fff8e6;
+}
+
+#onboarding-guide {
+  background: rgba(22, 30, 46, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1.5px solid #f7d560;
+  border-radius: 12px;
+  padding: 8px 16px;
+  text-align: left;
+  min-width: 320px;
+  box-shadow: 0 8px 24px rgba(10, 16, 28, 0.42);
+  pointer-events: auto;
+}
+
+.onboarding-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 3px;
+}
+
+#onboarding-step {
+  font-size: 11px;
+  font-weight: 800;
+  color: #f7d560;
+  letter-spacing: 0.8px;
+}
+
+#onboarding-text {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fffef7;
+}
+
+.onboarding-skip-btn {
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  padding: 1px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.title-howto {
+  background: rgba(255, 250, 235, 0.06);
+  border: 1px solid rgba(242, 224, 174, 0.28);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12.5px;
+  color: #e2e8f0;
+}
+
+#close-controls-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(242, 224, 174, 0.4);
+  border-radius: 6px;
+  color: #fff8e6;
+  padding: 1px 7px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 #controls-panel {
@@ -532,15 +637,11 @@ body.touch-ui-active #hud-bottom-left {
 }
 
 body.touch-ui-active #hud-bottom-right {
-  bottom: 205px;
+  bottom: 208px;
 }
 
-body.touch-ui-active #ctrl-grid {
+body.touch-ui-active #controls-panel {
   display: none;
-}
-
-body.touch-ui-active .ctrl-title {
-  margin-bottom: 0;
 }
 
 /* Character Dialogue Box */

@@ -9,6 +9,7 @@ export class SaveManager {
     this.nitroLevel = 0; // 0 = locked, 1..3 = Mk.1..Mk.3
     this.savedGarageVehicle = null; // { typeKey, color, armorLv, engineLv }
     this.bankRestockAt = 0; // epoch ms when the bank vault refills after a robbery
+    this.tutorialDone = false;
   }
 
   loadInto(world) {
@@ -47,6 +48,10 @@ export class SaveManager {
       }
       if (data.stats && world.stats) {
         world.stats.fromJSON(data.stats);
+      }
+      this.tutorialDone = !!data.tutorialDone;
+      if (world.onboarding) {
+        world.onboarding.loadState(this.tutorialDone);
       }
       return true;
     } catch (_) {
@@ -88,6 +93,7 @@ export class SaveManager {
         bankRestockAt: this.bankRestockAt,
         conqueredTurfs: world.turf ? Array.from(world.turf.conquered) : [],
         stats: world.stats ? world.stats.toJSON() : null,
+        tutorialDone: world.onboarding ? world.onboarding.done : this.tutorialDone,
       };
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
       return true;
